@@ -38,15 +38,15 @@ jobs:
             vdpm libintl
             cmake -S vita -B work/build -DUPSTREAM_DIR=/workspace/work/upstream -DDESKTOP_GL_HEADERS=/workspace/work/gl-headers -DLUA_DIR=/workspace/work/lua-5.3.6/src -DCMAKE_BUILD_TYPE=Release
             cmake --build work/build --parallel 4 -- -k
-            vita-mksfoex -s TITLE_ID=CELV00001 -s APP_VER=00.01 "Celestia Vita" work/build/param.sfo
+            vita-mksfoex -s TITLE_ID=CELV00001 -s APP_VER=00.02 "Celestia Vita" work/build/param.sfo
           '
       - name: Verify native executable
         run: test -s work/build/eboot.bin
       - name: Package and verify installable VPK
-        run: python3 vita/package.py work/upstream work/build work/dist/CelestiaVita-0.1-test.vpk
+        run: python3 vita/package.py work/upstream work/build work/dist/CelestiaVita-0.2-test.vpk
       - name: Upload test VPK
         uses: actions/upload-artifact@v4
         with:
-          name: CelestiaVita-0.1-test
+          name: CelestiaVita-0.2-test
           path: work/dist/*
           if-no-files-found: error
