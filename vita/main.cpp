@@ -8,6 +8,11 @@
 #include <unistd.h>
 #include <memory>
 #include <string>
+#include <new>
+#include <exception>
+
+// Reserve a dedicated CPU heap for the star/deep-sky catalog and Lua.
+extern "C" { unsigned int _newlib_heap_size_user = 96u * 1024u * 1024u; }
 
 namespace {
 class Logger final: public ProgressNotifier {
@@ -25,22 +30,32 @@ void command(CelestiaCore& c,uint32_t pressed,uint32_t button,char k){
 }
 }
 int main(){
-    vita::log("Celestia 1.6.4 Vita frontend starting");
+    try {
+    vita::log("=== Celestia Vita B02 startup ===");
     if(chdir("app0:")!=0){vita::log("Cannot enter app0");return 1;}
     if(!vita::start())return 1;
+    vita::log("B02: constructing core");
     ErrorLog errors; Logger progress;
     std::unique_ptr<CelestiaCore> core(new CelestiaCore());
+    vita::log("B02: core constructed");
     core->setAlerter(&errors);
     const std::string config("celestia.cfg");
+    vita::log("B02: initSimulation begin");
     if(!core->initSimulation(&config,nullptr,&progress)){vita::log("Simulation init failed");return 2;}
+    vita::log("B02: initSimulation OK");
     core->resize(960,544);
+    vita::log("B02: resize OK, initRenderer begin");
     if(!core->initRenderer()){vita::log("Renderer init failed");return 3;}
+    vita::log("B02: initRenderer OK");
     core->setTimeZoneBias(0);
     core->setTimeZoneName("UTC");
-    core->start(double(std::time(nullptr))/86400.0+double(astro::Date(1970,1,1)));
+    vita::log("B02: core start begin");
+    core->start(astro::TTtoTDB(astro::TAItoTT(astro::JDUTCtoTAI(double(std::time(nullptr))/86400.0+2440587.5))));
+    vita::log("B02: core start OK");
     core->flash("Cross: go to | Square: center | Triangle: follow | Select+Start: quit",5.0);
     vita::log("Simulation and renderer initialized");
     vita::Input old{};
+    bool first=true;
     for(;;){
         const vita::Input now=vita::poll();
         uint32_t pressed=now.buttons&~old.buttons;
@@ -69,9 +84,17 @@ int main(){
         if(now.touching&&old.touching)core->mouseMove(now.x-old.x,now.y-old.y,CelestiaCore::LeftButton);
         if(!now.touching&&old.touching)core->mouseButtonUp(old.x,old.y,CelestiaCore::LeftButton);
         old=now;
-        core->tick();core->draw();vita::swap();
+        if(first)vita::log("B02: first tick begin");
+        core->tick();
+        if(first)vita::log("B02: first draw begin");
+        core->draw();
+        if(first)vita::log("B02: first draw OK, swap begin");
+        vita::swap();
+        if(first){vita::log("B02: first frame OK");first=false;}
     }
     core.reset();
     vita::finish();
     return 0;
+    } catch(const std::exception& e) { vita::log(e.what()); return 4; }
+      catch(...) { vita::log("B02: unknown C++ exception"); return 5; }
 }
