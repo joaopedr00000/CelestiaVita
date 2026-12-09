@@ -29,8 +29,8 @@ const PlanetCase planets[] = {
 };
 constexpr unsigned planetCount=sizeof(planets)/sizeof(planets[0]);
 
-bool labRequested(){
-    FILE* f=std::fopen("ux0:data/CelestiaVita/lab.enable","rb");
+bool markerExists(const char* path){
+    FILE* f=std::fopen(path,"rb");
     if(!f)return false;
     std::fclose(f);return true;
 }
@@ -96,7 +96,8 @@ int main(){
     try {
     vita::log("=== Celestia Vita B03 startup ===");
     if(chdir("app0:")!=0){vita::log("Cannot enter app0");return 1;}
-    if(!vita::start())return 1;
+    const bool cpuLab=markerExists("ux0:data/CelestiaVita/lab.cpu");
+    if(!cpuLab&&!vita::start())return 1;
     vita::log("B03: constructing core");
     ErrorLog errors; Logger progress;
     std::unique_ptr<CelestiaCore> core(new CelestiaCore());
@@ -106,6 +107,26 @@ int main(){
     vita::log("B03: initSimulation begin");
     if(!core->initSimulation(&config,nullptr,&progress)){vita::log("Simulation init failed");return 2;}
     vita::log("B03: initSimulation OK");
+    if(cpuLab){
+        Simulation& sim=*core->getSimulation();
+        sim.setTime(astro::TTtoTDB(astro::TAItoTT(astro::JDUTCtoTAI(2461383.5))));
+        sim.update(0.0);
+        if(!catalogTest(sim))return 6;
+        for(unsigned i=0;i<planetCount;++i){
+            if(!selectPlanet(*core,i))return 7;
+            for(unsigned j=0;j<60;++j)sim.update(0.1);
+            const Selection sel=sim.getSelection();
+            const auto delta=sim.getObserver().getPosition()-sel.getPosition(sim.getTime());
+            const double km=astro::microLightYearsToKilometers(delta.length());
+            char msg[180];snprintf(msg,sizeof(msg),"CPU LAB %s distance %.3f km",planets[i].path,km);vita::log(msg);
+            if(sel.empty()||!std::isfinite(km)||km<sel.radius()||km>sel.radius()*100.0){
+                vita::log("CPU LAB FAIL navigation");return 8;
+            }
+        }
+        vita::log("CPU LAB PASS all journeys");
+        // No GL has been initialized and no graphical claims are made.
+        return 0;
+    }
     core->resize(960,544);
     vita::log("B03: resize OK, initRenderer begin");
     if(!core->initRenderer()){vita::log("Renderer init failed");return 3;}
@@ -117,7 +138,7 @@ int main(){
     vita::log("B03: core start OK");
     core->flash("Cross: go to | Square: center | Triangle: follow | Select+Start: quit",5.0);
     vita::log("Simulation and renderer initialized");
-    const bool lab=labRequested();
+    const bool lab=markerExists("ux0:data/CelestiaVita/lab.enable");
     if(lab){
         core->cancelScript();
         if(!catalogTest(*core->getSimulation()))return 6;
