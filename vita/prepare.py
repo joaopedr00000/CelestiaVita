@@ -95,6 +95,20 @@ for relative in ('src/celengine/renderglsl.cpp','src/celengine/texture.cpp'):
     file.write_text(s)
 
 
+# Modern catalogs can specify orbital periods in explicit time units.
+# Their converted VitaPeriodDays values must not be interpreted as years
+# when the orbit is around a star.
+obj = root/'src/celengine/parseobject.cpp'
+s = obj.read_text()
+if 'VitaPeriodDays' not in s:
+    anchor = 'if (!orbitData->getNumber("Period", period))'
+    assert anchor in s
+    s = s.replace(anchor, 'const bool vitaPeriodDays = orbitData->getNumber("VitaPeriodDays", period);\n    if (!vitaPeriodDays && !orbitData->getNumber("Period", period))', 1)
+    anchor = 'period = period * 365.25;'
+    assert anchor in s
+    s = s.replace(anchor, 'if (!vitaPeriodDays) period = period * 365.25;', 1)
+    obj.write_text(s)
+
 sources = []
 for directory, variable in [
     ('celutil','libcelutil_a_SOURCES'), ('celmath','libcelmath_a_SOURCES'),
