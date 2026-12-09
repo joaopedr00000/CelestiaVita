@@ -1,6 +1,6 @@
-# Celestia Vita B06 — performance and artifact investigation
+# Celestia Vita B07 — performance and artifact investigation
 
-B06 keeps the compact modern catalogs and six-language loading screen. It changes the CPU-side star visibility traversal, not the astronomical calculations, star brightness limit, or display resolution.
+B07 keeps the compact modern catalogs and six-language loading screen. It changes the CPU-side star visibility traversal, not the astronomical calculations, star brightness limit, or display resolution.
 
 ## CPU cores
 
@@ -24,9 +24,11 @@ Optional empty marker files in `ux0:data/CelestiaVita/` (read on launch):
 
 | Marker | Effect |
 |---|---|
-| `cpu3.disable` | Skip optional CPU3 probing. |
-| `serial.enable` | Disable parallel star traversal for a controlled comparison. |
 | `trace.enable` | Log detailed depth and GL error diagnostics; can lower performance. |
 | `gpu-sync.enable` | Synchronize GPU after draw to diagnose frame-lifetime artifacts. Can substantially lower FPS. |
 
 Delete markers to return to default behavior. Compare the same object, view, clocks and time setting on hardware. Do not equate Vita3K host timing with native Cortex-A9 performance. No 30/60 FPS target or corrected visual fidelity is guaranteed until measured.
+
+## B07 frame pacing and hardware validation
+
+The 30 FPS ceiling is always active in the graphical loop. A monotonic 33,334 us budget per frame includes input, simulation, draw submission, swap and cache work; the unused budget is spent sleeping, not spinning. No catch-up bursts or CPU/GPU clock changes. Slow frames are not made faster by this limiter. The PACER line reports active work, actual wait, peak work and the number of frames exceeding the budget. PERF includes the pacing wait; cache_ms excludes it. Old serial.enable and cpu3.disable markers no longer alter the runtime worker policy; the internal serial correctness comparison and automatic fallback remain. B07 also splits dense local star ranges and deeper branches (previous commit); hardware visual correctness and actual minimum FPS are still unverified.

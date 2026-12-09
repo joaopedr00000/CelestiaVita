@@ -26,7 +26,7 @@ jobs:
           curl -fsSL --retry 3 https://www.lua.org/ftp/lua-5.3.6.tar.gz -o work/lua.tar.gz
           echo 'fc5fd69bb8736323f026672b1b7235da613d7177e72558893a0bdcd320466d60  work/lua.tar.gz' | sha256sum -c -
           tar -xzf work/lua.tar.gz -C work
-      - name: Stage compact current astronomical data (B06)
+      - name: Stage compact current astronomical data (B07)
         env:
           VITA_STAR_PROFILE: compact
         run: |
@@ -49,21 +49,21 @@ jobs:
             vdpm libintl
             cmake -S vita -B work/build -DUPSTREAM_DIR=/workspace/work/upstream -DDESKTOP_GL_HEADERS=/workspace/work/gl-headers -DLUA_DIR=/workspace/work/lua-5.3.6/src -DCMAKE_BUILD_TYPE=Release
             cmake --build work/build --parallel 4 -- -k
-            vita-mksfoex -d ATTRIBUTE2=12 -s TITLE_ID=CELV00001 -s APP_VER=00.06 "Celestia Vita" work/build/param.sfo
+            vita-mksfoex -d ATTRIBUTE2=12 -s TITLE_ID=CELV00001 -s APP_VER=00.07 "Celestia Vita" work/build/param.sfo
           '
       - name: Verify native executable
         run: test -s work/build/eboot.bin
       - name: Package and verify installable VPK
-        run: python3 vita/package.py work/upstream work/build work/dist/CelestiaVita-0.6-test.vpk
+        run: python3 vita/package.py work/upstream work/build work/dist/CelestiaVita-0.7-test.vpk
       - name: Install emulator runtime dependencies
         run: sudo apt-get install -y xvfb xauth mesa-utils mesa-vulkan-drivers vulkan-tools libgl1-mesa-dri libegl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-xinerama0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libasound2t64 imagemagick
       - name: Execute exact VPK in Vita3K
-        run: xvfb-run -a -s "-screen 0 1280x800x24 +extension GLX" bash vita/vita3k-smoke.sh work/dist/CelestiaVita-0.6-test.vpk work/vita3k-report
+        run: xvfb-run -a -s "-screen 0 1280x800x24 +extension GLX" bash vita/vita3k-smoke.sh work/dist/CelestiaVita-0.7-test.vpk work/vita3k-report
       - name: Archive VPK approved by emulator tests for physical Vita validation
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: CelestiaVita-B06-hardware-test
+          name: CelestiaVita-B07-hardware-test
           path: work/dist/*
           if-no-files-found: error
       - name: Archive diagnostic evidence only

@@ -136,11 +136,11 @@ if [[ "$lab" == 1 ]]; then
       echo "FAIL: normal installed-app boot $boot"; exit 1
     fi
     if [[ "$(basename "$vpk")" == *0.[56]-test* ]]; then
-      grep -q 'B0[56]: loading screen ready' "$native_dir/port.log"
-      grep -q 'B0[56]: simulation worker joined' "$native_dir/port.log"
-      grep -q 'B0[56]: loading resources released' "$native_dir/port.log"
-      ! grep -q 'B0[56]: loading artwork unavailable' "$native_dir/port.log"
-      grep -q 'B0[56]: loading frame dots=' "$native_dir/port.log"
+      grep -q 'B0[567]: loading screen ready' "$native_dir/port.log"
+      grep -q 'B0[567]: simulation worker joined' "$native_dir/port.log"
+      grep -q 'B0[567]: loading resources released' "$native_dir/port.log"
+      ! grep -q 'B0[567]: loading artwork unavailable' "$native_dir/port.log"
+      grep -q 'B0[567]: loading frame dots=' "$native_dir/port.log"
     fi
     before="$(grep -c '^HEARTBEAT' "$native_dir/port.log")"
     sleep 30
@@ -148,11 +148,16 @@ if [[ "$lab" == 1 ]]; then
     after="$(grep -c '^HEARTBEAT' "$native_dir/port.log")"
     [[ "$after" -gt "$before" ]]
     ! grep -Eq 'LAB FAIL|FATAL:|std::bad_alloc|unknown C\+\+ exception' "$native_dir/port.log"
-    if [[ "$(basename "$vpk")" == *0.6-test* ]]; then
+    if [[ "$(basename "$vpk")" == *0.[67]-test* ]]; then
       grep -q 'CPUPOOL ready workers=' "$native_dir/port.log"
       grep -q 'CPUPOOL serial comparison PASS' "$native_dir/port.log"
       grep -q '^PERF frames=' "$native_dir/port.log"
       grep -q '^MEMORY frame=' "$native_dir/port.log"
+      if [[ "$(basename "$vpk")" == *0.7-test* ]]; then
+        grep -q '^PACER target_fps=30 budget_us=33334' "$native_dir/port.log"
+        grep -q '^PACER frames=' "$native_dir/port.log"
+        awk '/^PERF frames=/ {for(i=1;i<=NF;i++) if($i ~ /^fps=/){split($i,a,"="); if(a[2]+0>30.05)bad=1; n++}} END{exit (bad || !n)}' "$native_dir/port.log"
+      fi
       grep -q '^CPUPOOL batches=' "$native_dir/port.log"
       ! grep -q 'CPUPOOL serial comparison FAIL' "$native_dir/port.log"
     fi
