@@ -17,6 +17,14 @@ void log(const char* text) {
     if(fd>=0){ sceIoWrite(fd,text,strlen(text)); sceIoWrite(fd,"\n",1); sceIoClose(fd); }
 }
 bool start(){
+    // vitaGL needs the separately installed PSM runtime shader compiler.
+    // Avoid entering the runtime compiler with a missing module.
+    SceIoStat stat{};
+    if(sceIoGetstat("ur0:data/libshacccg.suprx",&stat)<0 &&
+       sceIoGetstat("ur0:data/external/libshacccg.suprx",&stat)<0){
+        log("FATAL: missing PSM runtime shader compiler (libshacccg.suprx)");
+        return false;
+    }
     sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG_WIDE);
     sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT,SCE_TOUCH_SAMPLING_STATE_START);
     log("B02: entering vitaGL init (8 MiB legacy pool)");
