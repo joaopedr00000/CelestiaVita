@@ -81,22 +81,7 @@ if 'CELESTIA_VITA shadow gate' not in s:
     s = s.replace(anchor, '    renderShadow = false; // unsupported texture coordinate generation\n' + anchor, 1)
     # Only these calls are missing. The associated unsupported rendering
     # paths are disabled above; do not provide fake OpenGL entry points.
-    s = re.sub(r'^([ \t]*)(glTexGeni|glTexGenfv|glLightModeli|glTexParameterfv)\([^\n]*\);[ \t]*
-for directory, variable in [
-    ('celutil','libcelutil_a_SOURCES'), ('celmath','libcelmath_a_SOURCES'),
-    ('cel3ds','libcel3ds_a_SOURCES'), ('celtxf','libceltxf_a_SOURCES'),
-    ('celengine','libcelengine_a_SOURCES'), ('celengine','SCRIPT_OBJ_SOURCES'), ('celestia','COMMONSOURCES'), ('celestia','CELXSOURCES')]:
-    folder = root/'src'/directory
-    lines = (folder/'Makefile.am').read_text().replace('\\\n',' ')
-    match = re.search(r'^'+variable+r'\s*=\s*(.*)$',lines,re.M)
-    if not match: raise SystemExit('Missing source list: '+variable)
-    for name in re.findall(r'[\w.-]+\.cpp',match.group(1)):
-        file = folder/name
-        if not file.exists(): raise SystemExit('Missing '+str(file))
-        sources.append(file)
-(out/'sources.cmake').write_text('set(CELESTIA_SOURCES\n'+''.join('  "'+str(f)+'"\n' for f in sources)+')\n')
-print('Prepared',len(sources),'original engine translation units')
-, r'\1/* Vita: unavailable legacy operation, feature disabled. */', s, flags=re.M)
+    s = re.sub(r'^([ \t]*)(glTexGeni|glTexGenfv|glLightModeli|glTexParameterfv)\([^\n]*\);[ \t]*$', r'\1/* Vita: unavailable legacy operation, feature disabled. */', s, flags=re.M)
     render.write_text(s)
 for relative in ('src/celengine/renderglsl.cpp','src/celengine/texture.cpp'):
     file = root/relative
@@ -106,23 +91,9 @@ for relative in ('src/celengine/renderglsl.cpp','src/celengine/texture.cpp'):
         start = s.index(anchor)
         end = s.index('\n}', start)+2
         s = s[:start] + anchor + '\n    return false; // Vita: no texture query\n}' + s[end:]
-    s = re.sub(r'^([ \t]*)glTexParameterfv\([^\n]*\);[ \t]*
-for directory, variable in [
-    ('celutil','libcelutil_a_SOURCES'), ('celmath','libcelmath_a_SOURCES'),
-    ('cel3ds','libcel3ds_a_SOURCES'), ('celtxf','libceltxf_a_SOURCES'),
-    ('celengine','libcelengine_a_SOURCES'), ('celengine','SCRIPT_OBJ_SOURCES'), ('celestia','COMMONSOURCES'), ('celestia','CELXSOURCES')]:
-    folder = root/'src'/directory
-    lines = (folder/'Makefile.am').read_text().replace('\\\n',' ')
-    match = re.search(r'^'+variable+r'\s*=\s*(.*)$',lines,re.M)
-    if not match: raise SystemExit('Missing source list: '+variable)
-    for name in re.findall(r'[\w.-]+\.cpp',match.group(1)):
-        file = folder/name
-        if not file.exists(): raise SystemExit('Missing '+str(file))
-        sources.append(file)
-(out/'sources.cmake').write_text('set(CELESTIA_SOURCES\n'+''.join('  "'+str(f)+'"\n' for f in sources)+')\n')
-print('Prepared',len(sources),'original engine translation units')
-, r'\1/* Vita: custom texture border color unavailable. */', s, flags=re.M)
+    s = re.sub(r'^([ \t]*)glTexParameterfv\([^\n]*\);[ \t]*$', r'\1/* Vita: custom texture border color unavailable. */', s, flags=re.M)
     file.write_text(s)
+
 
 sources = []
 for directory, variable in [
