@@ -96,7 +96,6 @@ if [[ "$(basename "$vpk")" == *0.3-test* || "$(basename "$vpk")" == *0.4-test* ]
   pid=""
   rm -f "$native_dir/lab.cpu" "$native_dir/port.log"
   echo 'PASS: native ARM simulation without graphics' | tee "$report/cpu-result.txt"
-  touch "$native_dir/lab.enable"
 fi
 # Prefer an operator-provided PSM module. In hosted CI use the publicly
 # documented extracted PSM compiler, verified against its published digest.
@@ -114,6 +113,45 @@ if [[ ! -s "$vitafs/ur0/data/libshacccg.suprx" && ! -s "$vitafs/ur0/data/externa
   test "$(stat -c %s "$module")" -eq 3407920
   echo 'Verified PSM runtime compiler for disposable emulator only' | tee -a "$report/setup.log"
 fi
+# The test-mode camera/script flow differs from normal startup. Exercise
+# the installed app with NO markers, before starting graphical regression.
+if [[ "$lab" == 1 ]]; then
+  rm -f "$native_dir/lab.enable" "$native_dir/lab.cpu" "$native_dir/cache.enable" "$native_dir/port.log"
+  test -s "$vitafs/ux0/app/CELV00001/eboot.bin"
+  for boot in 1 2; do
+    rm -f "$native_dir/port.log"
+    "$emu" --frontend sdl --backend-renderer Vulkan --installed-path CELV00001 > "$report/normal-boot-$boot-emulator.log" 2>&1 &
+    pid=$!
+    for i in $(seq 1 180); do
+      kill -0 "$pid" 2>/dev/null || break
+      if [[ -f "$native_dir/port.log" ]] && grep -q 'first frame OK' "$native_dir/port.log" && grep -q '^HEARTBEAT' "$native_dir/port.log"; then break; fi
+      sleep 1
+    done
+    if [[ -f "$native_dir/port.log" ]]; then
+      cp "$native_dir/port.log" "$report/normal-boot-$boot-port.log"
+      cat "$native_dir/port.log"
+    fi
+    if ! kill -0 "$pid" 2>/dev/null || ! grep -q 'first frame OK' "$native_dir/port.log" || ! grep -q '^HEARTBEAT' "$native_dir/port.log"; then
+      tail -n 80 "$report/normal-boot-$boot-emulator.log"
+      echo "FAIL: normal installed-app boot $boot"; exit 1
+    fi
+    before="$(grep -c '^HEARTBEAT' "$native_dir/port.log")"
+    sleep 30
+    kill -0 "$pid" 2>/dev/null
+    after="$(grep -c '^HEARTBEAT' "$native_dir/port.log")"
+    [[ "$after" -gt "$before" ]]
+    ! grep -Eq 'LAB FAIL|FATAL:|std::bad_alloc|unknown C\+\+ exception' "$native_dir/port.log"
+    import -window root "$report/normal-boot-$boot.png"
+    cp "$native_dir/port.log" "$report/normal-boot-$boot-port.log"
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+    pid=""
+    echo "PASS: ordinary installed-app boot $boot and sustained frames"
+  done
+  rm -f "$native_dir/port.log"
+  touch "$native_dir/lab.enable"
+fi
+
 # Vita3K accepts a content path for install+run. Install the exact VPK being tested.
 "$emu" --frontend sdl --backend-renderer Vulkan "$vpk" > "$report/emulator-stdout.log" 2>&1 &
 pid=$!
@@ -157,7 +195,7 @@ if [[ "$lab" == 1 ]]; then
   after="$(grep -c "^HEARTBEAT" "$log" || true)"
   [[ "$after" -gt "$before" ]] || { echo "FAIL: native frame counter stalled"; exit 1; }
   ! grep -q "LAB FAIL" "$log"
-  echo "PASS: catalog, time, nine journeys and advancing frames" | tee "$report/regression-result.txt"
+  echo "PASS: catalog, time, required journeys and advancing frames" | tee "$report/regression-result.txt"
 fi
 cp "$log" "$report/port.log"
 printf 'PASS: native first-frame marker and 30-second process survival\nNOT FULLY TESTED: manual input, visual correctness, physical Vita stability\n' | tee "$report/result.txt"
