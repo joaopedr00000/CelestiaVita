@@ -316,6 +316,8 @@ if 'Vita parallel octants' not in s:
     s=s.replace('#include <celengine/staroctree.h>', '''#include <celengine/staroctree.h>
 #include <cstdio>
 namespace vita { bool parallelStarJobs(void(*)(void*,unsigned),void*,unsigned); void log(const char*); }
+// Declare the explicit specialization before any helper can instantiate it.
+template<> void StarOctree::processVisibleObjects(StarHandler&, const Point3f&, const Planef*, float, float) const;
 namespace {
 struct VitaVisibleStar { const Star* star; float distance,mag; };
 struct VitaStarCollector : StarHandler {
