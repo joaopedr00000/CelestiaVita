@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "platform.h"
 #include <vitaGL.h>
+#include <psp2/apputil.h>
+#include <psp2/system_param.h>
+#include <psp2/kernel/threadmgr.h>
+#include <vector>
 #include <psp2/ctrl.h>
 #include <psp2/touch.h>
 #include <psp2/io/fcntl.h>
@@ -16,6 +20,112 @@ void log(const char* text) {
     int fd=sceIoOpen("ux0:data/CelestiaVita/port.log", SCE_O_WRONLY|SCE_O_CREAT|SCE_O_APPEND, 0666);
     if(fd>=0){ sceIoWrite(fd,text,strlen(text)); sceIoWrite(fd,"\n",1); sceIoClose(fd); }
 }
+
+namespace {
+GLuint loadingBackground=0, loadingText=0;
+unsigned loadingLanguage=0, previousDots=3;
+uint64_t loadingEpoch=0;
+GLuint readRawTexture(const char* path,int w,int h,GLenum format){
+    const size_t size=size_t(w)*h*(format==GL_RGBA?4:3);
+    std::vector<unsigned char> pixels(size);
+    FILE* f=std::fopen(path,"rb");
+    if(!f)return 0;
+    const size_t n=std::fread(pixels.data(),1,size,f);
+    std::fclose(f);
+    if(n!=size)return 0;
+    GLuint texture=0;
+    glGenTextures(1,&texture);
+    glBindTexture(GL_TEXTURE_2D,texture);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+    glTexImage2D(GL_TEXTURE_2D,0,format,w,h,0,format,GL_UNSIGNED_BYTE,pixels.data());
+    return texture;
+}
+void quad(float x,float y,float w,float h,float u0,float v0,float u1,float v1){
+    glBegin(GL_TRIANGLE_STRIP);
+    glTexCoord2f(u0,v0);glVertex3f(x,y,0);
+    glTexCoord2f(u1,v0);glVertex3f(x+w,y,0);
+    glTexCoord2f(u0,v1);glVertex3f(x,y+h,0);
+    glTexCoord2f(u1,v1);glVertex3f(x+w,y+h,0);
+    glEnd();
+}
+}
+bool loadingBegin(){
+    SceAppUtilInitParam init{};
+    SceAppUtilBootParam boot{};
+    int lang=SCE_SYSTEM_PARAM_LANG_ENGLISH_US;
+    if(sceAppUtilInit(&init,&boot)>=0){
+        sceAppUtilSystemParamGetInt(SCE_SYSTEM_PARAM_ID_LANG,&lang);
+        sceAppUtilShutdown();
+    }
+    switch(lang){
+        case SCE_SYSTEM_PARAM_LANG_PORTUGUESE_BR:
+        case SCE_SYSTEM_PARAM_LANG_PORTUGUESE_PT: loadingLanguage=1;break;
+        case SCE_SYSTEM_PARAM_LANG_SPANISH: loadingLanguage=2;break;
+        case SCE_SYSTEM_PARAM_LANG_FRENCH: loadingLanguage=3;break;
+        case SCE_SYSTEM_PARAM_LANG_ITALIAN: loadingLanguage=4;break;
+        case SCE_SYSTEM_PARAM_LANG_GERMAN: loadingLanguage=5;break;
+        default: loadingLanguage=0;break;
+    }
+    loadingBackground=readRawTexture("app0:loading/background.raw",512,512,GL_RGB);
+    loadingText=readRawTexture("app0:loading/text.raw",1024,512,GL_RGBA);
+    if(!loadingBackground||!loadingText){log("B05: loading artwork unavailable");loadingEnd();return false;}
+    loadingEpoch=sceKernelGetProcessTimeWide();
+    previousDots=3;
+    loadingDraw();
+    log("B05: loading screen ready");
+    return true;
+}
+void loadingDraw(){
+    if(!loadingBackground||!loadingText)return;
+    const unsigned dots=unsigned((sceKernelGetProcessTimeWide()-loadingEpoch)/500000u%3);
+    if(dots==previousDots)return;
+    previousDots=dots;
+    glViewport(0,0,960,544);
+    glClearColor(0,0,0,1);
+    glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+    glDisable(GL_LIGHTING);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_CULL_FACE);
+    glDisable(GL_BLEND);
+    glMatrixMode(GL_PROJECTION);
+    glLoadIdentity();
+    glOrtho(0,960,544,0,-1,1);
+    glMatrixMode(GL_MODELVIEW);
+    glLoadIdentity();
+    glEnable(GL_TEXTURE_2D);
+    glColor4f(1,1,1,1);
+    glBindTexture(GL_TEXTURE_2D,loadingBackground);
+    quad(0,0,960,544,0,0,1,1);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+    glBindTexture(GL_TEXTURE_2D,loadingText);
+    const float u=float(dots*320)/1024.0f,v=float(loadingLanguage*80)/512.0f;
+    quad(320,212,320,80,u,v,u+320.0f/1024.0f,v+80.0f/512.0f);
+    glDisable(GL_BLEND);
+    glDisable(GL_TEXTURE_2D);
+    vglSwapBuffers(GL_FALSE);
+    char msg[80];std::snprintf(msg,sizeof(msg),"B05: loading frame dots=%u language=%u",dots+1,loadingLanguage);log(msg);
+}
+void loadingEnd(){
+    if(loadingBackground||loadingText){
+        glFinish();
+        if(loadingBackground)glDeleteTextures(1,&loadingBackground);
+        if(loadingText)glDeleteTextures(1,&loadingText);
+        loadingBackground=loadingText=0;
+    }
+    glBindTexture(GL_TEXTURE_2D,0);
+    glDisable(GL_TEXTURE_2D);
+    glDisable(GL_BLEND);
+    glMatrixMode(GL_PROJECTION);glLoadIdentity();
+    glMatrixMode(GL_MODELVIEW);glLoadIdentity();
+    glColor4f(1,1,1,1);
+    glEnable(GL_DEPTH_TEST);
+    log("B05: loading resources released");
+}
+
 bool start(){
     // vitaGL needs the separately installed PSM runtime shader compiler.
     // Avoid entering the runtime compiler with a missing module.
@@ -27,30 +137,18 @@ bool start(){
     }
     sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG_WIDE);
     sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT,SCE_TOUCH_SAMPLING_STATE_START);
-    log("B02: entering vitaGL init (8 MiB legacy pool)");
+    log("B05: entering vitaGL init (8 MiB legacy pool)");
     vglInitExtended(8*1024*1024,960,544,32*1024*1024,SCE_GXM_MULTISAMPLE_NONE);
-    log("B02: vitaGL init returned");
+    log("B05: vitaGL init returned");
     const bool ok=glGetString(GL_VERSION)!=nullptr;
     log(ok?"vitaGL context ready":"vitaGL context unavailable");
     if (!ok) return false;
     char buf[160];
-    snprintf(buf,sizeof(buf),"B02: vitaGL free RAM=%u VRAM=%u",
+    snprintf(buf,sizeof(buf),"B05: vitaGL free RAM=%u VRAM=%u",
              (unsigned)vglMemFree(VGL_MEM_RAM),(unsigned)vglMemFree(VGL_MEM_VRAM));
     log(buf);
-    // Validate the immediate pipeline before handing over to the desktop core.
-    glViewport(0,0,960,544);
-    glClearColor(0,0,0,1);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    log("B02: clear complete, testing immediate geometry");
-    glMatrixMode(GL_PROJECTION); glLoadIdentity();
-    glMatrixMode(GL_MODELVIEW); glLoadIdentity();
-    glColor4f(0.15f,0.22f,0.35f,1.0f);
-    glBegin(GL_TRIANGLES);
-    glVertex3f(-0.02f,-0.02f,0); glVertex3f(0.02f,-0.02f,0); glVertex3f(0,0.02f,0);
-    glEnd();
-    log("B02: immediate geometry complete");
-    vglSwapBuffers(GL_FALSE);
-    log("B02: first swap complete");
+    // The real loading artwork replaces the visible diagnostic triangle.
+    loadingBegin();
     return true;
 }
 static float axis(unsigned char n){
