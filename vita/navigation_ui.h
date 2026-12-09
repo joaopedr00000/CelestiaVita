@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#pragma once
+#include "platform.h"
+#include <celestia/celestiacore.h>
+#include <string>
+#include <vector>
+namespace vita {
+class NavigationUI {
+public:
+    explicit NavigationUI(CelestiaCore&);
+    bool handle(const Input&,const Input&,uint64_t,float);
+    void draw();
+    bool paused()const{return page!=None;}
+    bool quitting()const{return quit;}
+    bool selfTest();
+private:
+    enum Page {None,Pause,Catalog,Objects,Search,Results,Favorites,Settings,Navigation,Controls,Language,Advanced,Logs,About,Exit};
+    CelestiaCore& core;
+    Page page=None, catalogBack=Pause;
+    unsigned row=0,category=0,objectIndex=0,lang=0,letter=0;
+    bool savedPause=false,quit=false,showFPS=false,invX=false,invY=false;
+    float sensitivity=1,zoomSensitivity=1,touchSensitivity=1;
+    uint64_t triangleStart=0,tapTime=0;
+    bool triangleLong=false,touchMoved=false,touchPinched=false;
+    float touchStartX=0,touchStartY=0,tapX=0,tapY=0;
+    std::string query;
+    std::vector<std::string> matches,favorites;
+    std::string tr(const char*,const char*)const;
+    std::vector<std::string> objects()const;
+    std::vector<std::string> rows()const;
+    std::string title()const;
+    std::string footer()const;
+    void open(Page);
+    void close();
+    void back();
+    void activate();
+    void choose(const std::string&);
+    void cycle(int);
+    void zoom(float);
+    void go();
+    void surface();
+    void readFavorites();
+    void saveFavorite();
+    void readPrefs();
+    void savePrefs();
+    void search();
+};
+}
