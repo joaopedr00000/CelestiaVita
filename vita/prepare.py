@@ -308,6 +308,133 @@ if 'Vita idle cache' not in s:
 '''+anchor,1)
     rm.write_text(s)
 
+# B06: dispatch immutable octree queries to native CPU workers.
+# GL/render callbacks are replayed only on main in the original order.
+f=root/'src/celengine/staroctree.cpp'
+s=f.read_text()
+if 'Vita parallel octants' not in s:
+    s=s.replace('#include <celengine/staroctree.h>', '''#include <celengine/staroctree.h>
+#include <cstdio>
+namespace vita { bool parallelStarJobs(void(*)(void*,unsigned),void*,unsigned); void log(const char*); }
+namespace {
+struct VitaVisibleStar { const Star* star; float distance,mag; };
+struct VitaStarCollector : StarHandler {
+    std::vector<VitaVisibleStar> hits;
+    void process(const Star& s,float d,float m) override { hits.push_back(VitaVisibleStar{&s,d,m}); }
+};
+struct VitaOctants {
+    const StarOctree* nodes[8];
+    Point3f position;
+    const Planef* planes;
+    float limit,scale;
+    VitaStarCollector result[8];
+};
+void vitaOctantTask(void* ctx,unsigned i) {
+    VitaOctants& q=*static_cast<VitaOctants*>(ctx);
+    q.nodes[i]->processVisibleObjects(q.result[i],q.position,q.planes,q.limit,q.scale);
+}
+}
+''',1)
+    anchor='''            for (int i=0; i<8; ++i)
+            {
+                _children[i]->processVisibleObjects(processor,'''
+    assert anchor in s
+    s=s.replace(anchor,'''            // Vita parallel octants: only root dispatches; children
+            // remain serial and never recursively enter the job pool.
+            if (scale == 10000000.0f)
+            {
+                static VitaOctants q;
+                static bool checked=false, compatible=true;
+                q.position=obsPosition; q.planes=frustumPlanes;
+                q.limit=limitingFactor; q.scale=scale*0.5f;
+                for(unsigned i=0;i<8;++i) { q.nodes[i]=_children[i]; q.result[i].hits.clear(); }
+                if(compatible && vita::parallelStarJobs(vitaOctantTask,&q,8))
+                {
+                    if(!checked)
+                    {
+                        checked=true;
+                        for(unsigned i=0;i<8;++i)
+                        {
+                            VitaStarCollector reference;
+                            q.nodes[i]->processVisibleObjects(reference,obsPosition,frustumPlanes,limitingFactor,q.scale);
+                            const auto& a=reference.hits;
+                            const auto& b=q.result[i].hits;
+                            if(a.size()!=b.size()){compatible=false;break;}
+                            for(size_t j=0;j<a.size();++j)
+                                if(a[j].star!=b[j].star||a[j].distance!=b[j].distance||a[j].mag!=b[j].mag)
+                                {compatible=false;break;}
+                            if(!compatible)break;
+                        }
+                        vita::log(compatible?"CPUPOOL serial comparison PASS":"CPUPOOL serial comparison FAIL; serial fallback");
+                    }
+                    if(compatible)
+                    {
+                        for(unsigned i=0;i<8;++i)
+                            for(const auto& hit:q.result[i].hits)
+                                processor.process(*hit.star,hit.distance,hit.mag);
+                        return;
+                    }
+                }
+            }
+'''+anchor,1)
+    f.write_text(s)
+
+# Capture the render stages and depth-partition parameters. Keep the
+# original floating-point astronomical positions and clip distances.
+render=root/'src/celengine/render.cpp'
+s=render.read_text()
+if 'Vita B06 render checkpoints' not in s:
+    s='#include <cstdio>\nnamespace vita { void glCheckpoint(const char*); bool traceRender(); void log(const char*); }\n'+s
+    anchor='    // Translate the camera before rendering the stars'
+    assert anchor in s
+    s=s.replace(anchor,'    vita::glCheckpoint("deep_sky"); // Vita B06 render checkpoints\n'+anchor,1)
+    anchor='    glTranslatef(-observerPosLY.x, -observerPosLY.y, -observerPosLY.z);'
+    assert anchor in s
+    s=s.replace(anchor,'    vita::glCheckpoint("stars");\n'+anchor,1)
+    anchor='''            // Set the depth range for this interval--each interval is allocated an'''
+    assert anchor in s
+    s=s.replace(anchor,'''            if(vita::traceRender())
+            {
+                char msg[180];
+                std::snprintf(msg,sizeof(msg),"DEPTH interval=%d/%d near=%.9g far=%.9g objects=%u",interval,nIntervals,(double)nearPlaneDistance,(double)farPlaneDistance,(unsigned)renderList.size());
+                vita::log(msg);
+            }
+'''+anchor,1)
+    anchor='        glDepthRange(0, 1);'
+    assert anchor in s
+    s=s.replace(anchor,anchor+'\n        vita::glCheckpoint("planet_depth_pass");',1)
+    render.write_text(s)
+texture=root/'src/celengine/texture.cpp'
+s=texture.read_text()
+if 'Vita B06 texture diagnostics' not in s:
+    s='#include <cstdio>\nnamespace vita { void glCheckpoint(const char*); void log(const char*); }\n'+s
+    # Avoid asking for automatic mipmaps on compressed base-level textures.
+    s=s.replace('if (mipMapMode == AutoMipMaps)\n        glTexParameteri','if (mipmap && !img.isCompressed() && mipMapMode == AutoMipMaps)\n        glTexParameteri',1)
+    anchor='''    Texture* tex = CreateTextureFromImage(*img, addressMode, mipMode);'''
+    assert anchor in s
+    s=s.replace(anchor,'''    // Vita B06 texture diagnostics: identify exact asset and upload format.
+    char vitaMsg[512];
+    std::snprintf(vitaMsg,sizeof(vitaMsg),"TEXTURE file=%s size=%dx%d format=0x%x compressed=%d levels=%d",filename.c_str(),img->getWidth(),img->getHeight(),(unsigned)img->getFormat(),int(img->isCompressed()),img->getMipLevelCount());
+    vita::log(vitaMsg);
+    vita::glCheckpoint("texture_before_upload");
+'''+anchor+'''
+    vita::glCheckpoint(filename.c_str());
+    if(tex==NULL){vita::log("TEXTURE upload failed");delete img;return NULL;}
+''',1)
+    anchor='''    Image* img = LoadImageFromFile(filename);
+    if (img == NULL)
+        return NULL;'''
+    # Restrict to LoadTextureFromFile, not unrelated image loaders.
+    i=s.index('Texture* LoadTextureFromFile(')
+    assert anchor in s[i:]
+    s=s[:i]+s[i:].replace(anchor,'''    Image* img = LoadImageFromFile(filename);
+    if (img == NULL)
+    {
+        vita::log(("TEXTURE missing_or_invalid "+filename).c_str());
+        return NULL;
+    }''',1)
+    texture.write_text(s)
+
 sources = []
 for directory, variable in [
     ('celutil','libcelutil_a_SOURCES'), ('celmath','libcelmath_a_SOURCES'),
