@@ -21,10 +21,10 @@ private:
     bool savedPause=false,quit=false,showFPS=false,invX=false,invY=false;
     float sensitivity=1,zoomSensitivity=1,touchSensitivity=1;
     uint64_t triangleStart=0,tapTime=0;
-    bool triangleLong=false,touchMoved=false,touchPinched=false;
+    bool triangleLong=false,touchMoved=false,touchPinched=false,selectChord=false,autoLanguage=true;
     float touchStartX=0,touchStartY=0,tapX=0,tapY=0;
     std::string query;
-    std::vector<std::string> matches,favorites;
+    std::vector<std::string> matches,favorites,logLines;
     std::string tr(const char*,const char*)const;
     std::vector<std::string> objects()const;
     std::vector<std::string> rows()const;
