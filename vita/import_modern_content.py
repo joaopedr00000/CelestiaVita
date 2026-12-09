@@ -93,6 +93,25 @@ with p.open("rb") as f:
 if magic!=b"CELSTARS" or version!=0x100 or p.stat().st_size!=14+20*count:
     raise SystemExit("Incompatible stellar binary layout")
 print("Official complete binary stellar catalog:",count,"records")
+# Stable ID order makes the legacy loading index unnecessary. Preserve every
+# 20-byte record bit-for-bit (only order changes). Verify count and uniqueness.
+raw=p.read_bytes()
+records=memoryview(raw)[14:]
+ids=[r[0] for r in struct.iter_unpack("<I12x4x", records)]
+if len(ids)!=count:
+    raise SystemExit("Invalid star record count")
+if any(ids[i]>ids[i+1] for i in range(count-1)):
+    order=sorted(range(count),key=ids.__getitem__)
+    with p.open("wb") as f:
+        f.write(raw[:14])
+        for i in order:
+            f.write(records[i*20:(i+1)*20])
+    print("Sorted full stellar catalog by ID without dropping records")
+else:
+    print("Full stellar catalog already sorted by ID")
+remember(modern/"data/stars.dat",p)
+del ids, records, raw
+
 for src in (modern/"data").glob("*.license"):
     copy(src,root/"data"/src.name)
 
