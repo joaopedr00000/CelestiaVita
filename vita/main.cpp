@@ -19,7 +19,7 @@
 #include <exception>
 
 // Reserve a dedicated CPU heap for the star/deep-sky catalog and Lua.
-extern "C" { unsigned int _newlib_heap_size_user = 160u * 1024u * 1024u; }
+extern "C" { unsigned int _newlib_heap_size_user = 192u * 1024u * 1024u; }
 
 namespace {
 // The same engine and renderer are exercised by the internal test mode.
@@ -114,6 +114,9 @@ void command(CelestiaCore& c,uint32_t pressed,uint32_t button,char k){
 int main(){
     try {
     vita::log("=== Celestia Vita B04 startup ===");
+    char heapMsg[100];
+    std::snprintf(heapMsg,sizeof(heapMsg),"B04: configured newlib heap %u MiB",_newlib_heap_size_user/(1024u*1024u));
+    vita::log(heapMsg);
     if(chdir("app0:")!=0){vita::log("Cannot enter app0");return 1;}
     const bool cpuLab=markerExists("ux0:data/CelestiaVita/lab.cpu");
     if(!cpuLab&&!vita::start())return 1;
