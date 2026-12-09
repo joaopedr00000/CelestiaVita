@@ -14,18 +14,12 @@ cleanup() {
   rm -rf "$work"
 }
 trap cleanup EXIT
-curl -fsSL --retry 3 https://api.github.com/repos/Vita3K/Vita3K/releases/tags/continuous -o "$report/emulator-release.json"
-python3 - "$report/emulator-release.json" > "$work/asset" <<'PY'
-import json,sys
-r=json.load(open(sys.argv[1]))
-a=next(a for a in r['assets'] if a['name']=='Vita3K-x86_64.AppImage')
-print(a['browser_download_url'])
-print(a.get('digest',''))
-PY
-mapfile -t asset < "$work/asset"
-curl -fsSL --retry 3 --max-time 180 "${asset[0]}" -o "$work/Vita3K.AppImage"
-[[ "${asset[1]}" == sha256:* ]]
-echo "${asset[1]#sha256:}  $work/Vita3K.AppImage" | sha256sum -c -
+# Official nightly build 4550, 2026-12-09, commit f58ed33.
+# The continuous tag is mutable: fail closed if the official asset changes.
+echo 'Vita3K build 4550, commit f58ed33' > "$report/emulator-build.txt"
+echo 'Downloading official AppImage' | tee -a "$report/setup.log"
+curl -fL --retry 3 --max-time 180 https://github.com/Vita3K/Vita3K/releases/download/continuous/Vita3K-x86_64.AppImage -o "$work/Vita3K.AppImage" 2>>"$report/setup.log" || { cat "$report/setup.log"; exit 1; }
+echo "c008a18191f6c3735e33bae73e77248237c5e3c53683de4a8857de57b586a0d8  $work/Vita3K.AppImage" | sha256sum -c -
 chmod +x "$work/Vita3K.AppImage"
 cd "$work"
 ./Vita3K.AppImage --appimage-extract > "$report/extract.log"
@@ -36,7 +30,7 @@ grep -q -- '--frontend' "$report/help.txt"
 glxinfo -B > "$report/glxinfo.txt"
 # Only official Sony distribution; never archive or redistribute firmware.
 curl -fL --retry 2 --max-time 120 'https://dmx01.psv.update.playstation.net/update/psv/image/2022_0209/rel_f2c7b12fe85496ec88a0391b514d6e3b/PSVUPDAT.PUP' -o "$work/firmware.pup"
-timeout 120 "$emu" --firmware "$work/firmware.pup" > "$report/firmware-install.log" 2>&1
+timeout 120 "$emu" --firmware "$work/firmware.pup" > "$report/firmware-install.log" 2>&1 || { cat "$report/firmware-install.log"; exit 1; }
 # Vita3K accepts a content path for install+run. Install the exact VPK being tested.
 "$emu" --frontend sdl --backend-renderer OpenGL "$vpk" > "$report/emulator-stdout.log" 2>&1 &
 pid=$!
