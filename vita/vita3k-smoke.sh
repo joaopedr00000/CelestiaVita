@@ -28,6 +28,11 @@ emu="$work/squashfs-root/AppRun"
 "$emu" --help > "$report/help.txt"
 grep -q -- '--frontend' "$report/help.txt"
 glxinfo -B > "$report/glxinfo.txt"
+# Use Mesa's Vulkan CPU driver, avoiding AppImage/host GLX ABI conflicts.
+icd="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
+test -n "$icd"
+export VK_DRIVER_FILES="$icd" VK_ICD_FILENAMES="$icd"
+vulkaninfo --summary > "$report/vulkaninfo.txt" 2>&1
 # Use Sony's published update hosts; legacy HTTP is acceptable only with
 # a pinned SHA-256 for the complete public firmware file. No TLS bypass.
 get_firmware() {
@@ -53,16 +58,16 @@ timeout 120 "$emu" --firmware "$work/fonts.pup" > "$report/font-install.log" 2>&
 test -n "$(find "$work" -type f -path '*/vs0/*' -print -quit)"
 test -n "$(find "$work" -type f -path '*/sa0/*' -print -quit)"
 # Vita3K accepts a content path for install+run. Install the exact VPK being tested.
-"$emu" --frontend sdl --backend-renderer OpenGL "$vpk" > "$report/emulator-stdout.log" 2>&1 &
+"$emu" --frontend sdl --backend-renderer Vulkan "$vpk" > "$report/emulator-stdout.log" 2>&1 &
 pid=$!
 log=""
 for i in $(seq 1 180); do
-  kill -0 "$pid" 2>/dev/null || { echo 'FAIL: emulator exited before first frame'; exit 1; }
+  kill -0 "$pid" 2>/dev/null || { echo 'FAIL: emulator exited before first frame'; tail -n 70 "$report/emulator-stdout.log"; exit 1; }
   log="$(find "$work" -name port.log -print -quit)"
   if [[ -n "$log" ]] && grep -Eq 'first frame OK' "$log"; then break; fi
   sleep 1
 done
-[[ -n "$log" ]] && grep -q 'first frame OK' "$log" || { echo 'FAIL: no native first-frame marker'; exit 1; }
+[[ -n "$log" ]] && grep -q 'first frame OK' "$log" || { echo 'FAIL: no native first-frame marker'; tail -n 70 "$report/emulator-stdout.log"; if [[ -n "$log" ]]; then cat "$log"; fi; exit 1; }
 import -window root "$report/first-frame.png"
 # Keep the exact same session alive, without treating emulator liveness alone as success.
 for i in $(seq 1 30); do kill -0 "$pid" 2>/dev/null || { echo 'FAIL: emulator exited during soak'; exit 1; }; sleep 1; done
