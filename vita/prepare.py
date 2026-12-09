@@ -205,6 +205,109 @@ if 'Vita: reclaim temporary pointers' not in s:
     s = s.replace(anchor, '        {\n'+anchor+'\n            delete _children[i];\n            _children[i] = NULL;\n        }',1)
     octree.write_text(s)
 
+# Fixed low-resolution path and direct native compressed upload. The old
+# ARB proc name is not assumed to exist in vitaGL.
+texture = root/'src/celengine/texture.cpp'
+s=texture.read_text()
+if 'Vita direct compressed upload' not in s:
+    anchor='using namespace std;'
+    assert anchor in s
+    s=s.replace(anchor,anchor+'''
+// Vita direct compressed upload
+extern "C" void glCompressedTexImage2D(GLenum, GLint, GLenum, GLsizei, GLsizei, GLint, GLsizei, const void*);
+''',1)
+    s=s.replace('glx::glCompressedTexImage2DARB(', 'glCompressedTexImage2D(')
+    texture.write_text(s)
+manager=root/'src/celengine/texmanager.cpp'
+s=manager.read_text()
+if 'Vita compact texture path' not in s:
+    anchor='string TextureInfo::resolve(const string& baseDir)\n{'
+    assert anchor in s
+    s=s.replace(anchor,anchor+'''
+    // Vita compact texture path: fixed low resolution, prefer prepared DDS
+    resolution = lores;
+    if (source.size() > 4 &&
+        (source.substr(source.size()-4)==".jpg" ||
+         source.substr(source.size()-4)==".png"))
+    {
+        const string dds = source.substr(0,source.size()-4)+".dds";
+        if (!path.empty())
+        {
+            const string candidate=path+"/textures"+directories[resolution]+dds;
+            ifstream test(candidate.c_str());
+            if(test.good())return candidate;
+        }
+        const string candidate=baseDir+directories[resolution]+dds;
+        ifstream test(candidate.c_str());
+        if(test.good())return candidate;
+    }
+''',1)
+    anchor='    string pngfile = base + "png";'
+    assert anchor in s
+    s=s.replace(anchor,'''    {
+        string vitaDDS=base+"dds";
+        ifstream in(vitaDDS.c_str());
+        if(in.good())return vitaDDS;
+    }
+'''+anchor,1)
+    manager.write_text(s)
+render=root/'src/celengine/render.cpp'
+s=render.read_text()
+if 'Vita: locked low resolution' not in s:
+    s=s.replace('textureResolution(medres)', 'textureResolution(lores)',1)
+    anchor='    if (resolution < TEXTURE_RESOLUTION)\n        textureResolution = resolution;'
+    assert anchor in s
+    s=s.replace(anchor,'    textureResolution = lores; // Vita: locked low resolution',1)
+    render.write_text(s)
+# Reclaim manager-owned resources after a grace period, invalidating every
+# aliased handle before deletion. Run only after a completed frame and
+# GPU synchronization. Disabled by default until repeated-visit testing.
+rm=root/'src/celutil/resmanager.h'
+s=rm.read_text()
+if 'Vita idle cache' not in s:
+    anchor='    NameMap loadedResources;'
+    assert anchor in s
+    s=s.replace(anchor,anchor+'''
+    // Vita idle cache: all aliases share one last-use timestamp.
+    std::map<std::string,unsigned int> lastUsed;
+    unsigned int cacheFrame = 0;
+''',1)
+    anchor='            if (resources[h].state == ResourceLoaded)\n                return resources[h].resource;'
+    assert anchor in s
+    s=s.replace(anchor,'''            if (resources[h].state == ResourceLoaded)
+            {
+                lastUsed[resources[h].resolvedName]=cacheFrame;
+                return resources[h].resource;
+            }''',1)
+    anchor='    const T* getResourceInfo(ResourceHandle h)'
+    assert anchor in s
+    s=s.replace(anchor,'''
+    unsigned int evictIdle(unsigned int frame, unsigned int grace)
+    {
+        cacheFrame=frame;
+        unsigned int removed=0;
+        typename NameMap::iterator it=loadedResources.begin();
+        while(it!=loadedResources.end())
+        {
+            if(frame-lastUsed[it->first]<grace){++it;continue;}
+            for(typename ResourceTable::iterator r=resources.begin();r!=resources.end();++r)
+                if(r->resource==it->second)
+                {
+                    r->resource=NULL;
+                    r->state=ResourceNotLoaded;
+                }
+            delete it->second;
+            lastUsed.erase(it->first);
+            it=loadedResources.erase(it);
+            ++removed;
+        }
+        return removed;
+    }
+    void setCacheFrame(unsigned int frame){cacheFrame=frame;}
+
+'''+anchor,1)
+    rm.write_text(s)
+
 sources = []
 for directory, variable in [
     ('celutil','libcelutil_a_SOURCES'), ('celmath','libcelmath_a_SOURCES'),
