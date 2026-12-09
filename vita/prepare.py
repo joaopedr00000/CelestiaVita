@@ -8,7 +8,8 @@ out = pathlib.Path(sys.argv[2]).resolve()
 out.mkdir(parents=True, exist_ok=True)
 if 'AC_INIT([celestia], [1.6.4]' not in (root/'configure.ac').read_text():
     raise SystemExit('Expected Celestia 1.6.4')
-subprocess.run([sys.executable, str(pathlib.Path(__file__).with_name("update_planets.py")), str(root)], check=True)
+if not (root/"content-manifest.json").exists():
+    subprocess.run([sys.executable, str(pathlib.Path(__file__).with_name("update_planets.py")), str(root)], check=True)
 glext = root/'src/celengine/glext.cpp'
 s = glext.read_text()
 if 'CELESTIA_VITA' not in s:
