@@ -8,7 +8,7 @@ import zipfile
 
 root, build, output = (Path(p).resolve() for p in sys.argv[1:])
 required = ["celestia.cfg", "data/stars.dat", "data/starnames.dat",
-            "data/solarsys.ssc", "data/galaxies.dsc", "fonts/sans12.txf", "COPYING"]
+            "data/solarsys.ssc", "data/galaxies.dsc", "fonts/sans12.txf", "COPYING", "loading/background.raw", "loading/text.raw"]
 for name in required:
     if not (root / name).is_file() or (root / name).stat().st_size == 0:
         raise SystemExit("Required data missing: " + name)
@@ -22,7 +22,7 @@ for name in ("celestia.cfg", "COPYING", "controls.txt", "README", "README.md", "
         files[name] = p
 for p in root.glob("*.cel"):
     files[p.name] = p
-for directory in ("data", "textures", "models", "fonts", "shaders", "extras", "extras-standard", "scripts", "locale", "content-credits"):
+for directory in ("data", "textures", "models", "fonts", "shaders", "extras", "extras-standard", "scripts", "locale", "content-credits", "loading"):
     for p in sorted((root / directory).rglob("*")):
         if p.is_file() and not p.is_symlink() and p.name not in ("Makefile.am", "Makefile.in", "Makefile", ".gitignore", ".gitattributes"):
             files[p.relative_to(root).as_posix()] = p
@@ -53,6 +53,8 @@ with zipfile.ZipFile(output) as z:
     assert any(n.startswith("textures/lores/") and n.endswith(".dds") for n in z.namelist())
     assert not any(n.startswith(("textures/medres/","textures/hires/")) for n in z.namelist())
     assert not any(n.startswith("textures/") and n.endswith(".ctx") for n in z.namelist())
+    assert z.getinfo("loading/background.raw").file_size==512*512*3
+    assert z.getinfo("loading/text.raw").file_size==1024*512*4
     print("Verified VPK:", len(z.namelist()), "entries")
 digest = hashlib.sha256(output.read_bytes()).hexdigest()
 output.with_suffix(".vpk.sha256").write_text(digest + "  " + output.name + "\n")
