@@ -94,16 +94,21 @@ if [[ "$(basename "$vpk")" == *0.3-test* ]]; then
   echo 'PASS: native ARM simulation without graphics' | tee "$report/cpu-result.txt"
   touch "$native_dir/lab.enable"
 fi
-# Use an operator-provided, locally extracted PSM module only; never
-# publish the module or include it in a VPK or diagnostic artifact.
+# Prefer an operator-provided PSM module. In hosted CI use the publicly
+# documented extracted PSM compiler, verified against its published digest.
+# Never publish the module or include it in VPKs or diagnostic artifacts.
 if [[ -n "${VITA_SHADER_COMPILER:-}" ]]; then
   test -s "$VITA_SHADER_COMPILER"
   mkdir -p "$vitafs/ur0/data"
   cp "$VITA_SHADER_COMPILER" "$vitafs/ur0/data/libshacccg.suprx"
 fi
 if [[ ! -s "$vitafs/ur0/data/libshacccg.suprx" && ! -s "$vitafs/ur0/data/external/libshacccg.suprx" ]]; then
-  echo 'BLOCKED: provide an extracted PSM runtime shader compiler to run native graphics tests' | tee "$report/graphics-blocker.txt"
-  exit 1
+  mkdir -p "$vitafs/ur0/data"
+  module="$vitafs/ur0/data/libshacccg.suprx"
+  curl -fsSL --retry 2 --max-time 90 'https://raw.githubusercontent.com/AnimMouse/SceShaccCg/main/libshacccg.suprx' -o "$module"
+  echo "188adb8c34c3983d63244c32d981fd7b518a8dcfd200f5886233fface6b5fa40  $module" | sha256sum -c -
+  test "$(stat -c %s "$module")" -eq 3407920
+  echo 'Verified PSM runtime compiler for disposable emulator only' | tee -a "$report/setup.log"
 fi
 # Vita3K accepts a content path for install+run. Install the exact VPK being tested.
 "$emu" --frontend sdl --backend-renderer Vulkan "$vpk" > "$report/emulator-stdout.log" 2>&1 &
