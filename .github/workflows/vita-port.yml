@@ -23,6 +23,9 @@ jobs:
           cp -r /usr/include/GL work/gl-headers/
           git clone --depth 1 --branch 1.6.4 https://github.com/CelestiaProject/Celestia.git work/upstream
           git -C work/upstream rev-parse HEAD
+          curl -fsSL --retry 3 https://www.lua.org/ftp/lua-5.3.6.tar.gz -o work/lua.tar.gz
+          echo 'fc5fd69bb8736323f026672b1b7235da613d7177e72558893a0bdcd320466d60  work/lua.tar.gz' | sha256sum -c -
+          tar -xzf work/lua.tar.gz -C work
       - name: Cross compile original engine (internal only)
         run: |
           docker run --rm -v "$PWD:/workspace" -w /workspace vitasdk/vitasdk:2026.08 sh -ec '
@@ -33,7 +36,7 @@ jobs:
             vdpm libjpeg-turbo
             vdpm libpng
             vdpm libintl
-            cmake -S vita -B work/build -DUPSTREAM_DIR=/workspace/work/upstream -DDESKTOP_GL_HEADERS=/workspace/work/gl-headers -DCMAKE_BUILD_TYPE=Release
+            cmake -S vita -B work/build -DUPSTREAM_DIR=/workspace/work/upstream -DDESKTOP_GL_HEADERS=/workspace/work/gl-headers -DLUA_DIR=/workspace/work/lua-5.3.6/src -DCMAKE_BUILD_TYPE=Release
             cmake --build work/build --parallel 4 -- -k
           '
       - name: Verify native executable
