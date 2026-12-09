@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#pragma once
+#include <stdint.h>
+namespace vita {
+enum Button : uint32_t {
+ Up=1u<<0, Down=1u<<1, Left=1u<<2, Right=1u<<3,
+ Cross=1u<<4, Circle=1u<<5, Square=1u<<6, Triangle=1u<<7,
+ L=1u<<8, R=1u<<9, Start=1u<<10, Select=1u<<11
+};
+struct Input { uint32_t buttons; float lx,ly,rx,ry; bool touching; float x,y; };
+bool start();
+Input poll();
+void swap();
+void finish();
+void log(const char*);
+}
