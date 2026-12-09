@@ -25,7 +25,11 @@ extern "C" void* vglGetProcAddress(const char*);
 astro = root/'src/celengine/astro.cpp'
 s = astro.read_text()
 guard = '#if defined(__GNUC__) && !defined(_WIN32)'
-s = s.replace(guard, guard + ' && !defined(CELESTIA_VITA)')
+if guard + ' && !defined(CELESTIA_VITA)' not in s:
+    s = s.replace(guard, guard + ' && !defined(CELESTIA_VITA)')
+month_guard = '#if !defined(__GNUC__) || defined(_WIN32)'
+if month_guard + ' || defined(CELESTIA_VITA)' not in s:
+    s = s.replace(month_guard, month_guard + ' || defined(CELESTIA_VITA)')
 anchor = 'astro::TDBtoLocal(double tdb)\n{'
 if anchor not in s:
     raise SystemExit('Expected TDBtoLocal implementation')
@@ -36,7 +40,7 @@ sources = []
 for directory, variable in [
     ('celutil','libcelutil_a_SOURCES'), ('celmath','libcelmath_a_SOURCES'),
     ('cel3ds','libcel3ds_a_SOURCES'), ('celtxf','libceltxf_a_SOURCES'),
-    ('celengine','libcelengine_a_SOURCES'), ('celestia','COMMONSOURCES')]:
+    ('celengine','libcelengine_a_SOURCES'), ('celengine','SCRIPT_OBJ_SOURCES'), ('celestia','COMMONSOURCES'), ('celestia','CELXSOURCES')]:
     folder = root/'src'/directory
     lines = (folder/'Makefile.am').read_text().replace('\\\n',' ')
     match = re.search(r'^'+variable+r'\s*=\s*(.*)$',lines,re.M)
