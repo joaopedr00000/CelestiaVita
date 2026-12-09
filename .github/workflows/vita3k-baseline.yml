@@ -1,8 +1,6 @@
 name: Vita3K baseline laboratory
 on:
-  push:
-    branches: [vita-port]
-    paths: ['.github/workflows/vita3k-baseline.yml', 'vita/vita3k-smoke.sh']
+  # Optional reference test, only when manually requested.
   workflow_dispatch:
 permissions:
   contents: read

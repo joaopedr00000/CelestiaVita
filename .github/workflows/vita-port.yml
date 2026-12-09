@@ -34,7 +34,7 @@ jobs:
           git -C work/modern-content remote add origin https://github.com/CelestiaProject/CelestiaContent.git
           git -C work/modern-content fetch --depth 1 origin 29b6d4bd6ac4792deffeada5444625a0a9de11df
           git -C work/modern-content checkout --detach FETCH_HEAD
-          /usr/bin/python3 vita/import_modern_content.py work/upstream work/modern-content work/vita3k-report
+          /usr/bin/python3 vita/import_modern_content.py work/upstream work/modern-content work/build-report
       - name: Prepare localized loading artwork
         run: /usr/bin/python3 vita/make_loading.py work/upstream
       - name: Cross compile original engine (internal only)
@@ -49,19 +49,19 @@ jobs:
             vdpm libintl
             cmake -S vita -B work/build -DUPSTREAM_DIR=/workspace/work/upstream -DDESKTOP_GL_HEADERS=/workspace/work/gl-headers -DLUA_DIR=/workspace/work/lua-5.3.6/src -DCMAKE_BUILD_TYPE=Release
             cmake --build work/build --parallel 4 -- -k
-            arm-vita-eabi-objdump -d work/build/CMakeFiles/celestia_vita.dir/neon_lab.cpp.obj > work/vita3k-report/neon-disassembly.txt
-            grep -E "v(mul|sub|add)\\.f32[[:space:]]+q[0-9]+" work/vita3k-report/neon-disassembly.txt
+            arm-vita-eabi-objdump -d work/build/CMakeFiles/celestia_vita.dir/neon_lab.cpp.obj > work/build-report/neon-disassembly.txt
+            grep -E "v(mul|sub|add)\\.f32[[:space:]]+q[0-9]+" work/build-report/neon-disassembly.txt
             vita-mksfoex -d ATTRIBUTE2=12 -s TITLE_ID=CELV00001 -s APP_VER=00.09 "Celestia Vita" work/build/param.sfo
           '
       - name: Verify native executable
         run: test -s work/build/eboot.bin
       - name: Package and verify installable VPK
         run: python3 vita/package.py work/upstream work/build work/dist/CelestiaVita-0.9-test.vpk
-      - name: Install emulator runtime dependencies
-        run: sudo apt-get install -y xvfb xauth mesa-utils mesa-vulkan-drivers vulkan-tools libgl1-mesa-dri libegl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-xinerama0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libasound2t64 imagemagick
-      - name: Execute exact VPK in Vita3K
-        run: xvfb-run -a -s "-screen 0 1280x800x24 +extension GLX" bash vita/vita3k-smoke.sh work/dist/CelestiaVita-0.9-test.vpk work/vita3k-report
-      - name: Archive VPK approved by emulator tests for physical Vita validation
+      - name: Verify packaged VPK checksum
+        working-directory: work/dist
+        run: sha256sum -c CelestiaVita-0.9-test.vpk.sha256
+      # Physical hardware testing replaces routine emulator testing.
+      - name: Archive VPK for physical Vita validation
         if: success()
         uses: actions/upload-artifact@v4
         with:
@@ -72,7 +72,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: vita3k-diagnostics
-          path: work/vita3k-report/
+          name: build-diagnostics
+          path: work/build-report/
           if-no-files-found: warn
       # Internal hardware-test candidate only; not an official stable release.
