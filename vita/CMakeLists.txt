@@ -22,7 +22,10 @@ file(GLOB LUA_SOURCES CONFIGURE_DEPENDS "${LUA_DIR}/*.c")
 list(FILTER LUA_SOURCES EXCLUDE REGEX "/(lua|luac)\\.c$")
 add_library(celestia_lua STATIC ${LUA_SOURCES})
 target_include_directories(celestia_lua PUBLIC "${LUA_DIR}")
-target_compile_definitions(celestia_lua PRIVATE LUA_COMPAT_5_2)
+# newlib's C++ limits headers may omit the C99 LLONG macros; GCC
+# supports 64-bit long long on ARM. Use compiler-provided limits in both
+# translation modes, keeping the Lua integer ABI identical.
+target_compile_definitions(celestia_lua PUBLIC LUA_COMPAT_5_2 LLONG_MAX=__LONG_LONG_MAX__ "LLONG_MIN=(-__LONG_LONG_MAX__-1LL)")
 add_executable(celestia_vita main.cpp platform.cpp ${CELESTIA_SOURCES})
 include(CheckIncludeFileCXX)
 check_include_file_cxx(byteswap.h HAVE_BYTESWAP_H)
