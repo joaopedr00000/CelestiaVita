@@ -65,7 +65,7 @@ test -n "$vs"
 vitafs="$(dirname "$vs")"
 native_dir="$vitafs/ux0/data/CelestiaVita"
 mkdir -p "$native_dir"
-if [[ "$(basename "$vpk")" == *0.3-test* || "$(basename "$vpk")" == *0.[45]-test* ]]; then
+if [[ "$(basename "$vpk")" == *0.3-test* || "$(basename "$vpk")" == *0.[456]-test* ]]; then
   lab=1
   touch "$native_dir/lab.cpu"
   "$emu" --frontend sdl --backend-renderer Vulkan "$vpk" > "$report/cpu-emulator.log" 2>&1 &
@@ -86,7 +86,7 @@ if [[ "$(basename "$vpk")" == *0.3-test* || "$(basename "$vpk")" == *0.[45]-test
   test "$(grep -c "LAB PASS catalog" "$report/cpu-port.log")" -eq 9
   grep -q 'LAB PASS time controls' "$report/cpu-port.log"
   grep -q 'LAB PASS Moon' "$report/cpu-port.log"
-  if [[ "$(basename "$vpk")" == *0.[45]-test* ]]; then
+  if [[ "$(basename "$vpk")" == *0.[456]-test* ]]; then
     grep -q "LAB PASS packaged stellar catalog count" "$report/cpu-port.log"
     test "$(grep -c "^LAB PASS object " "$report/cpu-port.log")" -eq 8
   fi
@@ -135,12 +135,12 @@ if [[ "$lab" == 1 ]]; then
       tail -n 80 "$report/normal-boot-$boot-emulator.log"
       echo "FAIL: normal installed-app boot $boot"; exit 1
     fi
-    if [[ "$(basename "$vpk")" == *0.5-test* ]]; then
-      grep -q 'B05: loading screen ready' "$native_dir/port.log"
-      grep -q 'B05: simulation worker joined' "$native_dir/port.log"
-      grep -q 'B05: loading resources released' "$native_dir/port.log"
-      ! grep -q 'B05: loading artwork unavailable' "$native_dir/port.log"
-      grep -q 'B05: loading frame dots=' "$native_dir/port.log"
+    if [[ "$(basename "$vpk")" == *0.[56]-test* ]]; then
+      grep -q 'B0[56]: loading screen ready' "$native_dir/port.log"
+      grep -q 'B0[56]: simulation worker joined' "$native_dir/port.log"
+      grep -q 'B0[56]: loading resources released' "$native_dir/port.log"
+      ! grep -q 'B0[56]: loading artwork unavailable' "$native_dir/port.log"
+      grep -q 'B0[56]: loading frame dots=' "$native_dir/port.log"
     fi
     before="$(grep -c '^HEARTBEAT' "$native_dir/port.log")"
     sleep 30
@@ -148,6 +148,14 @@ if [[ "$lab" == 1 ]]; then
     after="$(grep -c '^HEARTBEAT' "$native_dir/port.log")"
     [[ "$after" -gt "$before" ]]
     ! grep -Eq 'LAB FAIL|FATAL:|std::bad_alloc|unknown C\+\+ exception' "$native_dir/port.log"
+    if [[ "$(basename "$vpk")" == *0.6-test* ]]; then
+      grep -q 'CPUPOOL ready workers=' "$native_dir/port.log"
+      grep -q 'CPUPOOL serial comparison PASS' "$native_dir/port.log"
+      grep -q '^PERF frames=' "$native_dir/port.log"
+      grep -q '^MEMORY frame=' "$native_dir/port.log"
+      grep -q '^CPUPOOL batches=' "$native_dir/port.log"
+      ! grep -q 'CPUPOOL serial comparison FAIL' "$native_dir/port.log"
+    fi
     import -window root "$report/normal-boot-$boot.png"
     cp "$native_dir/port.log" "$report/normal-boot-$boot-port.log"
     kill "$pid" 2>/dev/null || true
@@ -180,14 +188,14 @@ if [[ "$lab" == 1 ]]; then
   done
   grep -q "LAB PASS all planet journeys" "$log"
   test "$(grep -c "LAB PASS catalog" "$log")" -eq 9
-  if [[ "$(basename "$vpk")" == *0.[45]-test* ]]; then
+  if [[ "$(basename "$vpk")" == *0.[456]-test* ]]; then
     test "$(grep -c "^LAB PASS navigation$" "$log")" -eq 18
     grep -Eq "CACHE reclaimed=[1-9][0-9]*" "$log"
   else
     test "$(grep -c "^LAB PASS navigation$" "$log")" -eq 9
   fi
   grep -q "LAB PASS Moon" "$log"
-  if [[ "$(basename "$vpk")" == *0.[45]-test* ]]; then
+  if [[ "$(basename "$vpk")" == *0.[456]-test* ]]; then
     grep -q "LAB PASS packaged stellar catalog count" "$log"
     test "$(grep -c "^LAB PASS object " "$log")" -eq 8
   fi
