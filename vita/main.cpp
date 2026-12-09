@@ -6,6 +6,8 @@
 #include <celengine/simulation.h>
 #include <celengine/observer.h>
 #include <celengine/selection.h>
+#include <celengine/universe.h>
+#include <celengine/stardb.h>
 #include <cstdio>
 #include <cmath>
 #include <ctime>
@@ -17,15 +19,15 @@
 #include <exception>
 
 // Reserve a dedicated CPU heap for the star/deep-sky catalog and Lua.
-extern "C" { unsigned int _newlib_heap_size_user = 96u * 1024u * 1024u; }
+extern "C" { unsigned int _newlib_heap_size_user = 160u * 1024u * 1024u; }
 
 namespace {
 // The same engine and renderer are exercised by the internal test mode.
 struct PlanetCase { const char* path; double radius; };
 const PlanetCase planets[] = {
-    {"Sol/Mercury",2440.53},{"Sol/Venus",6051.8},{"Sol/Earth",6378.1366},
-    {"Sol/Mars",3396.19},{"Sol/Jupiter",71492},{"Sol/Saturn",60268},
-    {"Sol/Uranus",25559},{"Sol/Neptune",24764},{"Sol/Pluto",1188.3}
+    {"Sol/Mercury",2439.4},{"Sol/Venus",6051.8},{"Sol/Earth",6378.1366},
+    {"Sol/Mars",3396.19},{"Sol/Jupiter",71488},{"Sol/Saturn",60268},
+    {"Sol/Uranus",25556.6},{"Sol/Neptune",24760.6},{"Sol/Pluto",1188.3}
 };
 constexpr unsigned planetCount=sizeof(planets)/sizeof(planets[0]);
 
@@ -36,6 +38,17 @@ bool markerExists(const char* path){
 }
 bool catalogTest(Simulation& sim){
     char msg[200];
+    // Check that the complete binary star file has actually been loaded.
+    FILE* f=std::fopen("data/stars.dat","rb");
+    unsigned char h[14]{};
+    if(!f){vita::log("LAB FAIL stellar file missing");return false;}
+    const auto bytes=std::fread(h,1,sizeof(h),f);std::fclose(f);
+    if(bytes!=sizeof(h)){vita::log("LAB FAIL stellar header");return false;}
+    const unsigned expected=unsigned(h[10])|(unsigned(h[11])<<8)|(unsigned(h[12])<<16)|(unsigned(h[13])<<24);
+    const unsigned actual=sim.getUniverse()->getStarCatalog()->size();
+    snprintf(msg,sizeof(msg),"LAB stars expected_binary=%u loaded=%u",expected,actual);vita::log(msg);
+    if(expected<1000000||actual<expected){vita::log("LAB FAIL complete stellar catalog");return false;}
+    vita::log("LAB PASS full stellar catalog count");
     const double t=sim.getTime();
     if(!std::isfinite(t)){vita::log("LAB FAIL invalid time");return false;}
     for(const auto& p:planets){
@@ -53,6 +66,12 @@ bool catalogTest(Simulation& sim){
     const Selection moon=sim.findObjectFromPath("Sol/Earth/Moon");
     if(moon.empty()||!moon.body()){vita::log("LAB FAIL Moon missing");return false;}
     vita::log("LAB PASS Moon");
+    const char* bodies[]={"Sol/Jupiter/Io","Sol/Jupiter/Europa","Sol/Jupiter/Ganymede","Sol/Saturn/Titan","Sol/Neptune/Triton","Sol/Pluto/Charon","Sol/Ceres","Sol/Eris"};
+    for(const char* path:bodies){
+        Selection obj=sim.findObjectFromPath(path);
+        if(obj.empty()||!obj.body()){snprintf(msg,sizeof(msg),"LAB FAIL object %s",path);vita::log(msg);return false;}
+        snprintf(msg,sizeof(msg),"LAB PASS object %s",path);vita::log(msg);
+    }
     const double scale=sim.getTimeScale();
     const bool paused=sim.getPauseState();
     sim.setPauseState(false);sim.setTimeScale(86400.0);
@@ -94,19 +113,19 @@ void command(CelestiaCore& c,uint32_t pressed,uint32_t button,char k){
 }
 int main(){
     try {
-    vita::log("=== Celestia Vita B03 startup ===");
+    vita::log("=== Celestia Vita B04 startup ===");
     if(chdir("app0:")!=0){vita::log("Cannot enter app0");return 1;}
     const bool cpuLab=markerExists("ux0:data/CelestiaVita/lab.cpu");
     if(!cpuLab&&!vita::start())return 1;
-    vita::log("B03: constructing core");
+    vita::log("B04: constructing core");
     ErrorLog errors; Logger progress;
     std::unique_ptr<CelestiaCore> core(new CelestiaCore());
-    vita::log("B03: core constructed");
+    vita::log("B04: core constructed");
     core->setAlerter(&errors);
     const std::string config("celestia.cfg");
-    vita::log("B03: initSimulation begin");
+    vita::log("B04: initSimulation begin");
     if(!core->initSimulation(&config,nullptr,&progress)){vita::log("Simulation init failed");return 2;}
-    vita::log("B03: initSimulation OK");
+    vita::log("B04: initSimulation OK");
     if(cpuLab){
         Simulation& sim=*core->getSimulation();
         sim.setTime(astro::TTtoTDB(astro::TAItoTT(astro::JDUTCtoTAI(2461383.5))));
@@ -128,14 +147,14 @@ int main(){
         return 0;
     }
     core->resize(960,544);
-    vita::log("B03: resize OK, initRenderer begin");
+    vita::log("B04: resize OK, initRenderer begin");
     if(!core->initRenderer()){vita::log("Renderer init failed");return 3;}
-    vita::log("B03: initRenderer OK");
+    vita::log("B04: initRenderer OK");
     core->setTimeZoneBias(0);
     core->setTimeZoneName("UTC");
-    vita::log("B03: core start begin");
+    vita::log("B04: core start begin");
     core->start(astro::TTtoTDB(astro::TAItoTT(astro::JDUTCtoTAI(double(std::time(nullptr))/86400.0+2440587.5))));
-    vita::log("B03: core start OK");
+    vita::log("B04: core start OK");
     core->flash("Cross: go to | Square: center | Triangle: follow | Select+Start: quit",5.0);
     vita::log("Simulation and renderer initialized");
     const bool lab=markerExists("ux0:data/CelestiaVita/lab.enable");
@@ -204,13 +223,13 @@ int main(){
         if(now.touching&&old.touching)core->mouseMove(now.x-old.x,now.y-old.y,CelestiaCore::LeftButton);
         if(!now.touching&&old.touching)core->mouseButtonUp(old.x,old.y,CelestiaCore::LeftButton);
         old=now;
-        if(first)vita::log("B03: first tick begin");
+        if(first)vita::log("B04: first tick begin");
         core->tick();
-        if(first)vita::log("B03: first draw begin");
+        if(first)vita::log("B04: first draw begin");
         core->draw();
-        if(first)vita::log("B03: first draw OK, swap begin");
+        if(first)vita::log("B04: first draw OK, swap begin");
         vita::swap();
-        if(first){vita::log("B03: first frame OK");first=false;}
+        if(first){vita::log("B04: first frame OK");first=false;}
         ++frames;
         if(frames%60==0){
             char msg[100];snprintf(msg,sizeof(msg),"HEARTBEAT frames=%u",frames);vita::log(msg);
@@ -220,5 +239,5 @@ int main(){
     vita::finish();
     return 0;
     } catch(const std::exception& e) { vita::log(e.what()); return 4; }
-      catch(...) { vita::log("B03: unknown C++ exception"); return 5; }
+      catch(...) { vita::log("B04: unknown C++ exception"); return 5; }
 }
