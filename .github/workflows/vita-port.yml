@@ -57,6 +57,13 @@ jobs:
         run: sudo apt-get install -y xvfb xauth mesa-utils mesa-vulkan-drivers vulkan-tools libgl1-mesa-dri libegl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-xinerama0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libasound2t64 imagemagick
       - name: Execute exact VPK in Vita3K
         run: xvfb-run -a -s "-screen 0 1280x800x24 +extension GLX" bash vita/vita3k-smoke.sh work/dist/CelestiaVita-0.4-test.vpk work/vita3k-report
+      - name: Archive VPK approved by emulator tests for physical Vita validation
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: CelestiaVita-B04-hardware-test
+          path: work/dist/*
+          if-no-files-found: error
       - name: Archive diagnostic evidence only
         if: always()
         uses: actions/upload-artifact@v4
@@ -64,4 +71,4 @@ jobs:
           name: vita3k-diagnostics
           path: work/vita3k-report/
           if-no-files-found: warn
-      # No automatic VPK delivery: emulator smoke is not full native validation.
+      # Internal hardware-test candidate only; not an official stable release.
