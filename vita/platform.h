@@ -16,4 +16,11 @@ Input poll();
 void swap();
 void finish();
 void log(const char*);
+void beginLog();
+void diagnosticFrame(unsigned frame);
+void glCheckpoint(const char* phase);
+bool traceRender();
+void logMemory();
+bool startStarWorkers(bool allowFourth);
+void stopStarWorkers();
 }
