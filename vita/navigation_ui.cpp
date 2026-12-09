@@ -3,6 +3,7 @@
 #include <celengine/simulation.h>
 #include <celengine/observer.h>
 #include <celengine/selection.h>
+#include <celengine/render.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -27,13 +28,13 @@ void NavigationUI::readPrefs(){
     std::ifstream f(prefPath);unsigned l=lang;
     float a=1,b=1,c=1;bool x=false,y=false;
     if(f>>l>>a>>b>>c>>x>>y){
-        lang=l==99?systemLanguage():std::min(l,5u);
+        autoLanguage=l==99;lang=autoLanguage?systemLanguage():std::min(l,5u);
         sensitivity=std::max(0.5f,std::min(a,2.0f));
         zoomSensitivity=std::max(0.5f,std::min(b,2.0f));
         touchSensitivity=std::max(0.5f,std::min(c,2.0f));invX=x;invY=y;
     }
 }
-void NavigationUI::savePrefs(){std::ofstream f(prefPath);f<<lang<<' '<<sensitivity<<' '<<zoomSensitivity<<' '<<touchSensitivity<<' '<<invX<<' '<<invY<<'\n';}
+void NavigationUI::savePrefs(){std::ofstream f(prefPath);f<<(autoLanguage?99:lang)<<' '<<sensitivity<<' '<<zoomSensitivity<<' '<<touchSensitivity<<' '<<invX<<' '<<invY<<'\n';}
 void NavigationUI::readFavorites(){std::ifstream f(favPath);std::string s;while(std::getline(f,s)&&favorites.size()<128)if(!s.empty()&&s.size()<256)favorites.push_back(s);}
 void NavigationUI::saveFavorite(){
     Selection sel=core.getSimulation()->getSelection();if(sel.empty())return;
@@ -90,7 +91,7 @@ std::vector<std::string> NavigationUI::rows()const{
         case Controls:return {tr("Left stick: orbit target","Analógico esquerdo: orbitar"),tr("Right horizontal: camera","Direito horizontal: câmera"),tr("Right up/down: zoom in/out","Direito cima/baixo: zoom +/-"),"L / R: "+tr("previous / next object","astro anterior / próximo"),"X: "+tr("travel to object","viajar ao astro"),"O: "+tr("cancel travel","cancelar viagem"),tr("Square: center / Triangle: track","Quadrado: centralizar / Triângulo: seguir"),tr("Hold Triangle: surface","Segure Triângulo: superfície"),tr("Arrows: time + / - / reverse / normal","Setas: tempo + / - / inverter / normal"),"SELECT: "+tr("catalog","catálogo"),"SELECT + DOWN: "+tr("pause time","pausar tempo"),tr("Touch: drag, pinch, double tap","Touch: arrastar, pinça, toque duplo"),"START: "+tr("pause menu","menu de pausa")};
         case Language:return {tr("System language (auto)","Idioma do sistema (auto)"),"English","Português"};
         case Advanced:return {tr("View logs","Visualizar logs"),tr("Detailed trace (restart): ","Log detalhado (reiniciar): ")+(exists(tracePath)?"ON":"OFF"),tr("GPU sync test (restart): ","Teste sincronização GPU (reiniciar): ")+(exists(syncPath)?"ON":"OFF"),tr("Multicore: automatic","Multicore: automático"),tr("CPU3: automatic when available","CPU3: automático se disponível"),tr("Restore diagnostic defaults","Restaurar diagnóstico padrão")};
-        case Logs:{std::ifstream f("ux0:data/CelestiaVita/port.log");std::vector<std::string> v;std::string s;while(std::getline(f,s)){if(v.size()>=64)v.erase(v.begin());v.push_back(s.substr(0,64));}if(v.empty())v.push_back(tr("No log","Sem log"));return v;}
+        case Logs:return logLines;
         case About:return {"Celestia Vita B08","Celestia 1.6.4 / GPL-2.0-or-later","PS Vita / 960 x 544",tr("Native astronomy simulator","Simulador astronômico nativo"),tr("Original Celestia Development Team","Equipe original Celestia"),tr("Vita port / Cangacodev","Port Vita / Cangacodev"),"github.com/joaopedr00000/CelestiaVita"};
         case Exit:return {tr("No","Não"),tr("Yes, exit","Sim, sair")};
         default:return {};
@@ -100,6 +101,7 @@ std::string NavigationUI::footer()const{return page==Search?tr("Left/Right: char
 void NavigationUI::open(Page p){
     if(page==None){savedPause=core.getSimulation()->getPauseState();core.getSimulation()->setPauseState(true);log("MENU pause entered");}
     page=p;row=0;
+    if(p==Logs){std::ifstream f("ux0:data/CelestiaVita/port.log");logLines.clear();std::string line;while(std::getline(f,line)){if(logLines.size()>=64)logLines.erase(logLines.begin());logLines.push_back(line.substr(0,48));}if(logLines.empty())logLines.push_back(tr("No log","Sem log"));row=logLines.size()-1;}
 }
 void NavigationUI::close(){page=None;core.getSimulation()->setPauseState(savedPause);core.vitaResetClock();triangleStart=0;triangleLong=false;touchMoved=true;touchPinched=true;log("MENU resumed");}
 void NavigationUI::back(){
@@ -149,7 +151,7 @@ void NavigationUI::zoom(float amount){
     Observer* ob=core.getSimulation()->getActiveObserver();
     float f=ob->getFOV()*std::exp(amount*zoomSensitivity);
     ob->setFOV(std::max(0.0002f,std::min(2.09f,f)));
-    core.setZoomFromFOV();core.setFaintestAutoMag();core.setViewChanged();
+    core.setZoomFromFOV();if(core.getRenderer()->getRenderFlags()&Renderer::ShowAutoMag)core.setFaintestAutoMag();core.setViewChanged();
 }
 void NavigationUI::search(){
     matches.clear();
@@ -178,7 +180,7 @@ void NavigationUI::activate(){
             if(row==3)invX=!invX;if(row==4)invY=!invY;
             if(row==5){sensitivity=zoomSensitivity=touchSensitivity=1;invX=invY=false;}
             savePrefs();break;
-        case Language:lang=row==0?systemLanguage():row==2?1:0;savePrefs();break;
+        case Language:autoLanguage=row==0;lang=autoLanguage?systemLanguage():row==2?1:0;savePrefs();break;
         case Advanced:if(row==0)open(Logs);else if(row==1)toggle(tracePath);else if(row==2)toggle(syncPath);else if(row==5){unlink(tracePath);unlink(syncPath);}break;
         case Exit:if(row==1)quit=true;else open(Pause);break;
         default:break;
@@ -211,9 +213,11 @@ bool NavigationUI::handle(const Input& n,const Input& o,uint64_t t,float dt){
         return true;
     }
     if(pressed&Start){open(Pause);return true;}
-    if((pressed&Select)&&!(n.buttons&Down)){catalogBack=None;open(Catalog);return true;}
     auto& sim=*core.getSimulation();
-    if((n.buttons&Select)&&(pressed&Down))sim.setPauseState(!sim.getPauseState());
+    if(pressed&Select)selectChord=false;
+    if((n.buttons&Select)&&(n.buttons&Down)&&!selectChord){selectChord=true;sim.setPauseState(!sim.getPauseState());}
+    if(!(n.buttons&Select)&&(o.buttons&Select)&&!selectChord){catalogBack=None;open(Catalog);return true;}
+    if(n.buttons&Select){}
     else{
         if(pressed&Up)core.charEntered('l');
         if(pressed&Down)core.charEntered('k');
