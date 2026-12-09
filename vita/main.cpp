@@ -3,6 +3,11 @@
 #include "platform.h"
 #include <celestia/celestiacore.h>
 #include <celengine/astro.h>
+#include <celengine/simulation.h>
+#include <celengine/observer.h>
+#include <celengine/selection.h>
+#include <cstdio>
+#include <cmath>
 #include <ctime>
 #include <cstdlib>
 #include <unistd.h>
@@ -15,6 +20,64 @@
 extern "C" { unsigned int _newlib_heap_size_user = 96u * 1024u * 1024u; }
 
 namespace {
+// The same engine and renderer are exercised by the internal test mode.
+struct PlanetCase { const char* path; double radius; };
+const PlanetCase planets[] = {
+    {"Sol/Mercury",2440.53},{"Sol/Venus",6051.8},{"Sol/Earth",6378.1366},
+    {"Sol/Mars",3396.19},{"Sol/Jupiter",71492},{"Sol/Saturn",60268},
+    {"Sol/Uranus",25559},{"Sol/Neptune",24764},{"Sol/Pluto",1188.3}
+};
+constexpr unsigned planetCount=sizeof(planets)/sizeof(planets[0]);
+
+bool labRequested(){
+    FILE* f=std::fopen("ux0:data/CelestiaVita/lab.enable","rb");
+    if(!f)return false;
+    std::fclose(f);return true;
+}
+bool catalogTest(Simulation& sim){
+    char msg[200];
+    const double t=sim.getTime();
+    if(!std::isfinite(t)){vita::log("LAB FAIL invalid time");return false;}
+    for(const auto& p:planets){
+        Selection sel=sim.findObjectFromPath(p.path);
+        if(sel.empty()||!sel.body()||std::fabs(sel.radius()-p.radius)>0.1){
+            snprintf(msg,sizeof(msg),"LAB FAIL catalog %s radius %.6f expected %.6f",p.path,sel.empty()?0.0:sel.radius(),p.radius);
+            vita::log(msg);return false;
+        }
+        const auto delta=sel.getPosition(t+1.0)-sel.getPosition(t);
+        const double motion=delta.length();
+        if(!std::isfinite(motion)||motion<=0.0){vita::log("LAB FAIL orbital motion");return false;}
+        snprintf(msg,sizeof(msg),"LAB PASS catalog %s radius %.6f motion %.9g",p.path,sel.radius(),motion);
+        vita::log(msg);
+    }
+    const Selection moon=sim.findObjectFromPath("Sol/Earth/Moon");
+    if(moon.empty()||!moon.body()){vita::log("LAB FAIL Moon missing");return false;}
+    vita::log("LAB PASS Moon");
+    const double scale=sim.getTimeScale();
+    const bool paused=sim.getPauseState();
+    sim.setPauseState(false);sim.setTimeScale(86400.0);
+    sim.update(1.0);
+    bool forward=std::fabs(sim.getTime()-(t+1.0))<0.0001;
+    sim.setTimeScale(-86400.0);sim.update(1.0);
+    bool backward=std::fabs(sim.getTime()-t)<0.0001;
+    sim.setPauseState(true);sim.update(1.0);
+    bool pause=std::fabs(sim.getTime()-t)<0.0001;
+    sim.setPauseState(false);sim.setTime(t);sim.setTimeScale(scale);sim.setPauseState(paused);
+    if(!(forward&&backward&&pause)){vita::log("LAB FAIL time controls");return false;}
+    vita::log("LAB PASS time controls");return true;
+}
+bool selectPlanet(CelestiaCore& c,unsigned index){
+    Simulation& sim=*c.getSimulation();
+    Selection sel=sim.findObjectFromPath(planets[index].path);
+    if(sel.empty()){vita::log("Planet selection unavailable");return false;}
+    c.cancelScript();
+    sim.setSelection(sel);
+    sim.follow();
+    sim.gotoSelection(2.0, Vec3f(0,1,0), ObserverFrame::ObserverLocal);
+    c.flash(planets[index].path,2.0);
+    return true;
+}
+
 class Logger final: public ProgressNotifier {
 public: void update(const std::string& text) override { vita::log(text.c_str()); }
 };
@@ -31,35 +94,71 @@ void command(CelestiaCore& c,uint32_t pressed,uint32_t button,char k){
 }
 int main(){
     try {
-    vita::log("=== Celestia Vita B02 startup ===");
+    vita::log("=== Celestia Vita B03 startup ===");
     if(chdir("app0:")!=0){vita::log("Cannot enter app0");return 1;}
     if(!vita::start())return 1;
-    vita::log("B02: constructing core");
+    vita::log("B03: constructing core");
     ErrorLog errors; Logger progress;
     std::unique_ptr<CelestiaCore> core(new CelestiaCore());
-    vita::log("B02: core constructed");
+    vita::log("B03: core constructed");
     core->setAlerter(&errors);
     const std::string config("celestia.cfg");
-    vita::log("B02: initSimulation begin");
+    vita::log("B03: initSimulation begin");
     if(!core->initSimulation(&config,nullptr,&progress)){vita::log("Simulation init failed");return 2;}
-    vita::log("B02: initSimulation OK");
+    vita::log("B03: initSimulation OK");
     core->resize(960,544);
-    vita::log("B02: resize OK, initRenderer begin");
+    vita::log("B03: resize OK, initRenderer begin");
     if(!core->initRenderer()){vita::log("Renderer init failed");return 3;}
-    vita::log("B02: initRenderer OK");
+    vita::log("B03: initRenderer OK");
     core->setTimeZoneBias(0);
     core->setTimeZoneName("UTC");
-    vita::log("B02: core start begin");
+    vita::log("B03: core start begin");
     core->start(astro::TTtoTDB(astro::TAItoTT(astro::JDUTCtoTAI(double(std::time(nullptr))/86400.0+2440587.5))));
-    vita::log("B02: core start OK");
+    vita::log("B03: core start OK");
     core->flash("Cross: go to | Square: center | Triangle: follow | Select+Start: quit",5.0);
     vita::log("Simulation and renderer initialized");
+    const bool lab=labRequested();
+    if(lab){
+        core->cancelScript();
+        if(!catalogTest(*core->getSimulation()))return 6;
+    }
     vita::Input old{};
     bool first=true;
+    unsigned frames=0,planetIndex=2,labIndex=0;
+    bool labFinished=false;
+    unsigned travelFrame=0;
     for(;;){
         const vita::Input now=vita::poll();
         uint32_t pressed=now.buttons&~old.buttons;
         if((now.buttons&(vita::Select|vita::Start))==(vita::Select|vita::Start))break;
+        if(now.buttons&vita::Select){
+            if(pressed&vita::Left){planetIndex=(planetIndex+planetCount-1)%planetCount;selectPlanet(*core,planetIndex);}
+            if(pressed&vita::Right){planetIndex=(planetIndex+1)%planetCount;selectPlanet(*core,planetIndex);}
+        }
+        if(lab&&!labFinished&&frames>=10){
+            Simulation& sim=*core->getSimulation();
+            if(travelFrame==0){
+                if(!selectPlanet(*core,labIndex)){vita::log("LAB FAIL navigation selection");return 7;}
+                travelFrame=frames;
+                vita::log(planets[labIndex].path);
+            }else{
+                // Advance the original observer journey deterministically, but
+                // still draw and swap each intervening frame.
+                sim.update(0.1);
+                if(frames-travelFrame>=30){
+                    Selection sel=sim.getSelection();
+                    const auto delta=sim.getObserver().getPosition()-sel.getPosition(sim.getTime());
+                    double km=astro::microLightYearsToKilometers(delta.length());
+                    char msg[160];
+                    snprintf(msg,sizeof(msg),"LAB navigation %s distance_km=%.3f",planets[labIndex].path,km);
+                    vita::log(msg);
+                    if(sel.empty()||!std::isfinite(km)||km<sel.radius()||km>sel.radius()*100.0){vita::log("LAB FAIL navigation distance");return 8;}
+                    vita::log("LAB PASS navigation");
+                    travelFrame=0;
+                    if(++labIndex==planetCount){labFinished=true;vita::log("LAB PASS all planet journeys");}
+                }
+            }
+        }
         key(*core,now.buttons,old.buttons,vita::Up,CelestiaCore::Key_Up);
         key(*core,now.buttons,old.buttons,vita::Down,CelestiaCore::Key_Down);
         key(*core,now.buttons,old.buttons,vita::Left,CelestiaCore::Key_Left);
@@ -84,17 +183,21 @@ int main(){
         if(now.touching&&old.touching)core->mouseMove(now.x-old.x,now.y-old.y,CelestiaCore::LeftButton);
         if(!now.touching&&old.touching)core->mouseButtonUp(old.x,old.y,CelestiaCore::LeftButton);
         old=now;
-        if(first)vita::log("B02: first tick begin");
+        if(first)vita::log("B03: first tick begin");
         core->tick();
-        if(first)vita::log("B02: first draw begin");
+        if(first)vita::log("B03: first draw begin");
         core->draw();
-        if(first)vita::log("B02: first draw OK, swap begin");
+        if(first)vita::log("B03: first draw OK, swap begin");
         vita::swap();
-        if(first){vita::log("B02: first frame OK");first=false;}
+        if(first){vita::log("B03: first frame OK");first=false;}
+        ++frames;
+        if(frames%60==0){
+            char msg[100];snprintf(msg,sizeof(msg),"HEARTBEAT frames=%u",frames);vita::log(msg);
+        }
     }
     core.reset();
     vita::finish();
     return 0;
     } catch(const std::exception& e) { vita::log(e.what()); return 4; }
-      catch(...) { vita::log("B02: unknown C++ exception"); return 5; }
+      catch(...) { vita::log("B03: unknown C++ exception"); return 5; }
 }
