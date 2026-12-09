@@ -5,6 +5,7 @@
 #include <psp2/system_param.h>
 #include <psp2/kernel/threadmgr.h>
 #include <vector>
+#include <algorithm>
 #include <psp2/ctrl.h>
 #include <psp2/touch.h>
 #include <psp2/io/fcntl.h>
@@ -66,6 +67,7 @@ void logMemory(){
 namespace {
 GLuint loadingBackground=0, loadingText=0;
 unsigned loadingLanguage=0, previousDots=3;
+GLuint menuFont=0;
 uint64_t loadingEpoch=0;
 GLuint readRawTexture(const char* path,int w,int h,GLenum format){
     const size_t size=size_t(w)*h*(format==GL_RGBA?4:3);
@@ -113,11 +115,11 @@ bool loadingBegin(){
     }
     loadingBackground=readRawTexture("app0:loading/background.raw",512,512,GL_RGB);
     loadingText=readRawTexture("app0:loading/text.raw",1024,512,GL_RGBA);
-    if(!loadingBackground||!loadingText){log("B07: loading artwork unavailable");loadingEnd();return false;}
+    if(!loadingBackground||!loadingText){log("B08: loading artwork unavailable");loadingEnd();return false;}
     loadingEpoch=sceKernelGetProcessTimeWide();
     previousDots=3;
     loadingDraw();
-    log("B07: loading screen ready");
+    log("B08: loading screen ready");
     return true;
 }
 void loadingDraw(){
@@ -149,7 +151,7 @@ void loadingDraw(){
     glDisable(GL_BLEND);
     glDisable(GL_TEXTURE_2D);
     vglSwapBuffers(GL_FALSE);
-    char msg[80];std::snprintf(msg,sizeof(msg),"B07: loading frame dots=%u language=%u",dots+1,loadingLanguage);log(msg);
+    char msg[80];std::snprintf(msg,sizeof(msg),"B08: loading frame dots=%u language=%u",dots+1,loadingLanguage);log(msg);
 }
 void loadingEnd(){
     if(loadingBackground||loadingText){
@@ -165,7 +167,7 @@ void loadingEnd(){
     glMatrixMode(GL_MODELVIEW);glLoadIdentity();
     glColor4f(1,1,1,1);
     glEnable(GL_DEPTH_TEST);
-    log("B07: loading resources released");
+    log("B08: loading resources released");
 }
 
 bool start(){
@@ -179,14 +181,14 @@ bool start(){
     }
     sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG_WIDE);
     sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT,SCE_TOUCH_SAMPLING_STATE_START);
-    log("B07: entering vitaGL init (8 MiB legacy pool)");
+    log("B08: entering vitaGL init (8 MiB legacy pool)");
     vglInitExtended(8*1024*1024,960,544,32*1024*1024,SCE_GXM_MULTISAMPLE_NONE);
-    log("B07: vitaGL init returned");
+    log("B08: vitaGL init returned");
     const bool ok=glGetString(GL_VERSION)!=nullptr;
     log(ok?"vitaGL context ready":"vitaGL context unavailable");
     if (!ok) return false;
     char buf[160];
-    snprintf(buf,sizeof(buf),"B07: vitaGL free RAM=%u VRAM=%u",
+    snprintf(buf,sizeof(buf),"B08: vitaGL free RAM=%u VRAM=%u",
              (unsigned)vglMemFree(VGL_MEM_RAM),(unsigned)vglMemFree(VGL_MEM_VRAM));
     log(buf);
     const GLenum infoKeys[]={GL_VENDOR,GL_RENDERER,GL_VERSION};
@@ -213,12 +215,82 @@ Input poll(){
     }
     if(sceTouchPeek(SCE_TOUCH_PORT_FRONT,&t,1)>0&&t.reportNum){
         out.touching=true;
-        out.x=float(t.report[0].x)*960.0f/1920.0f;
-        out.y=float(t.report[0].y)*544.0f/1088.0f;
-        if(out.x>959)out.x=959;if(out.y>543)out.y=543;
+        out.fingers=t.reportNum>=2?2:1;
+        out.id=t.report[0].id;
+        out.x=std::max(0.0f,std::min(959.0f,float(t.report[0].x)*0.5f));
+        out.y=std::max(0.0f,std::min(543.0f,float(t.report[0].y)*0.5f));
+        if(out.fingers==2){
+            out.id2=t.report[1].id;
+            out.x2=std::max(0.0f,std::min(959.0f,float(t.report[1].x)*0.5f));
+            out.y2=std::max(0.0f,std::min(543.0f,float(t.report[1].y)*0.5f));
+        }
     }
     return out;
 }
+
+unsigned systemLanguage(){return loadingLanguage;}
+bool menuInit(){
+    menuFont=readRawTexture("app0:loading/menu-font.raw",512,512,GL_RGBA);
+    if(!menuFont)log("MENU font unavailable");
+    return menuFont!=0;
+}
+void menuEnd(){if(menuFont){glFinish();glDeleteTextures(1,&menuFont);menuFont=0;}}
+namespace {
+void menuRect(float x,float y,float w,float h,float r,float g,float b,float a){
+    glDisable(GL_TEXTURE_2D);glColor4f(r,g,b,a);
+    quad(x,y,w,h,0,0,1,1);
+}
+void menuText(float x,float y,const std::string& str,float scale=1.0f){
+    glEnable(GL_TEXTURE_2D);glBindTexture(GL_TEXTURE_2D,menuFont);
+    glColor4f(0.96f,0.97f,1.0f,1.0f);
+    glBegin(GL_TRIANGLES);
+    unsigned count=0;
+    for(size_t i=0;i<str.size()&&count<65;++i,++count){
+        unsigned ch=(unsigned char)str[i];
+        if(ch>=0xc2&&ch<=0xc3&&i+1<str.size()){
+            ch=((ch&31)<<6)|((unsigned char)str[++i]&63);
+        }else if(ch>=128){ch='?';while(i+1<str.size()&&((unsigned char)str[i+1]&0xc0)==0x80)++i;}
+        if(ch<32||ch>255)ch='?';
+        float u=float(ch%16)/16.0f,v=float(ch/16)/16.0f;
+        float d=1.0f/16.0f,w=32*scale;
+        glTexCoord2f(u,v);glVertex3f(x,y,0);
+        glTexCoord2f(u+d,v);glVertex3f(x+w,y,0);
+        glTexCoord2f(u,v+d);glVertex3f(x,y+w,0);
+        glTexCoord2f(u+d,v);glVertex3f(x+w,y,0);
+        glTexCoord2f(u+d,v+d);glVertex3f(x+w,y+w,0);
+        glTexCoord2f(u,v+d);glVertex3f(x,y+w,0);
+        x+=13.3f*scale;
+    }
+    glEnd();
+    glDisable(GL_TEXTURE_2D);
+}
+}
+void menuDraw(const std::string& title,const std::vector<std::string>& rows,unsigned selected,const std::string& footer){
+    if(!menuFont)return;
+    glViewport(0,0,960,544);
+    glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,960,544,0,-1,1);
+    glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();
+    glDisable(GL_LIGHTING);glDisable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);glDisable(GL_CULL_FACE);
+    glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+    menuRect(0,0,960,544,0,0,0,0.62f);
+    menuRect(120,35,720,474,0.035f,0.061f,0.102f,0.95f);
+    menuText(152,54,title,1.45f);
+    menuRect(152,108,656,1,0.38f,0.47f,0.59f,0.7f);
+    const unsigned maxRows=8;
+    const unsigned first=selected>=maxRows?selected-maxRows+1:0;
+    for(unsigned i=first;i<rows.size()&&i<first+maxRows;++i){
+        float y=120+42.0f*(i-first);
+        if(i==selected)menuRect(146,y,668,39,0.12f,0.29f,0.49f,1);
+        menuText(162,y+5,rows[i],1.0f);
+    }
+    menuRect(152,463,656,1,0.38f,0.47f,0.59f,0.7f);
+    menuText(152,477,footer,0.80f);
+    glDisable(GL_BLEND);glDisable(GL_TEXTURE_2D);glDepthMask(GL_TRUE);glEnable(GL_DEPTH_TEST);
+    glColor4f(1,1,1,1);
+    glMatrixMode(GL_MODELVIEW);glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
+    glCheckpoint("pause_menu");
+}
+
 void swap(){ vglSwapBuffers(GL_FALSE); }
 void finish(){ sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT,SCE_TOUCH_SAMPLING_STATE_STOP); sceKernelExitProcess(0); }
 }
