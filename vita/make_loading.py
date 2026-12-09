@@ -26,3 +26,14 @@ for name,mode in [("background","RGB"),("text","RGBA")]:
     (out/(name+".raw")).write_bytes(Image.open(f).convert(mode).tobytes())
     f.unlink()
 print("Loading artwork and 18 localized animation cells prepared")
+
+# Fixed-cell text atlas for the native menus, including Latin-1 accents.
+font=ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",22)
+atlas=Image.new("RGBA",(512,512),(255,255,255,0))
+d=ImageDraw.Draw(atlas)
+for cp in range(32,256):
+    if 127<=cp<160: continue
+    x=(cp%16)*32
+    y=(cp//16)*32
+    d.text((x+2,y+3),chr(cp),font=font,fill="white")
+(out/"menu-font.raw").write_bytes(atlas.tobytes())
