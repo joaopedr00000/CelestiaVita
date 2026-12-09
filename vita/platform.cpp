@@ -15,10 +15,52 @@
 #include <cstring>
 
 namespace vita {
-void log(const char* text) {
-    sceIoMkdir("ux0:data/CelestiaVita", 0777);
-    int fd=sceIoOpen("ux0:data/CelestiaVita/port.log", SCE_O_WRONLY|SCE_O_CREAT|SCE_O_APPEND, 0666);
-    if(fd>=0){ sceIoWrite(fd,text,strlen(text)); sceIoWrite(fd,"\n",1); sceIoClose(fd); }
+namespace {
+unsigned diagFrame=0;
+bool fullTrace=false;
+struct ErrorSlot { unsigned hash=0,code=0,count=0; };
+ErrorSlot errorSlots[64];
+}
+void log(const char* message) {
+    sceIoMkdir("ux0:data/CelestiaVita",0777);
+    char line[1536];
+    int n=std::snprintf(line,sizeof(line),"%.*s\n",1530,message?message:"(null)");
+    if(n<0)return;
+    int fd=sceIoOpen("ux0:data/CelestiaVita/port.log",SCE_O_WRONLY|SCE_O_CREAT|SCE_O_APPEND,0666);
+    if(fd>=0){sceIoWrite(fd,line,n);sceIoClose(fd);}
+}
+void beginLog(){
+    sceIoMkdir("ux0:data/CelestiaVita",0777);
+    sceIoRemove("ux0:data/CelestiaVita/port-prev.log");
+    sceIoRename("ux0:data/CelestiaVita/port.log","ux0:data/CelestiaVita/port-prev.log");
+    int fd=sceIoOpen("ux0:data/CelestiaVita/port.log",SCE_O_WRONLY|SCE_O_CREAT|SCE_O_TRUNC,0666);
+    if(fd>=0)sceIoClose(fd);
+    SceIoStat st{};
+    fullTrace=sceIoGetstat("ux0:data/CelestiaVita/trace.enable",&st)>=0;
+    log(fullTrace?"DIAG detailed rendering trace enabled":"DIAG sampled render trace enabled");
+}
+void diagnosticFrame(unsigned frame){diagFrame=frame;}
+bool traceRender(){return fullTrace||diagFrame<2||diagFrame%120==0;}
+void glCheckpoint(const char* phase){
+    for(unsigned i=0;i<4;++i){
+        const unsigned code=glGetError();
+        if(code==GL_NO_ERROR)break;
+        unsigned hash=2166136261u;
+        for(const char* c=phase;*c;++c)hash=(hash^unsigned((unsigned char)*c))*16777619u;
+        ErrorSlot& slot=errorSlots[(hash^code)%64];
+        if(slot.hash!=hash||slot.code!=code){slot.hash=hash;slot.code=code;slot.count=0;}
+        ++slot.count;
+        if(fullTrace||slot.count<=3||slot.count%120==0){
+            char msg[768];
+            std::snprintf(msg,sizeof(msg),"GL_ERROR frame=%u time_us=%llu phase=%s code=0x%04x count=%u",diagFrame,(unsigned long long)sceKernelGetProcessTimeWide(),phase,code,slot.count);
+            log(msg);
+        }
+    }
+}
+void logMemory(){
+    char msg[256];
+    std::snprintf(msg,sizeof(msg),"MEMORY frame=%u vitaGL_RAM_free=%u vitaGL_VRAM_free=%u",diagFrame,(unsigned)vglMemFree(VGL_MEM_RAM),(unsigned)vglMemFree(VGL_MEM_VRAM));
+    log(msg);
 }
 
 namespace {
@@ -71,11 +113,11 @@ bool loadingBegin(){
     }
     loadingBackground=readRawTexture("app0:loading/background.raw",512,512,GL_RGB);
     loadingText=readRawTexture("app0:loading/text.raw",1024,512,GL_RGBA);
-    if(!loadingBackground||!loadingText){log("B05: loading artwork unavailable");loadingEnd();return false;}
+    if(!loadingBackground||!loadingText){log("B06: loading artwork unavailable");loadingEnd();return false;}
     loadingEpoch=sceKernelGetProcessTimeWide();
     previousDots=3;
     loadingDraw();
-    log("B05: loading screen ready");
+    log("B06: loading screen ready");
     return true;
 }
 void loadingDraw(){
@@ -107,7 +149,7 @@ void loadingDraw(){
     glDisable(GL_BLEND);
     glDisable(GL_TEXTURE_2D);
     vglSwapBuffers(GL_FALSE);
-    char msg[80];std::snprintf(msg,sizeof(msg),"B05: loading frame dots=%u language=%u",dots+1,loadingLanguage);log(msg);
+    char msg[80];std::snprintf(msg,sizeof(msg),"B06: loading frame dots=%u language=%u",dots+1,loadingLanguage);log(msg);
 }
 void loadingEnd(){
     if(loadingBackground||loadingText){
@@ -123,7 +165,7 @@ void loadingEnd(){
     glMatrixMode(GL_MODELVIEW);glLoadIdentity();
     glColor4f(1,1,1,1);
     glEnable(GL_DEPTH_TEST);
-    log("B05: loading resources released");
+    log("B06: loading resources released");
 }
 
 bool start(){
@@ -137,16 +179,22 @@ bool start(){
     }
     sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG_WIDE);
     sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT,SCE_TOUCH_SAMPLING_STATE_START);
-    log("B05: entering vitaGL init (8 MiB legacy pool)");
+    log("B06: entering vitaGL init (8 MiB legacy pool)");
     vglInitExtended(8*1024*1024,960,544,32*1024*1024,SCE_GXM_MULTISAMPLE_NONE);
-    log("B05: vitaGL init returned");
+    log("B06: vitaGL init returned");
     const bool ok=glGetString(GL_VERSION)!=nullptr;
     log(ok?"vitaGL context ready":"vitaGL context unavailable");
     if (!ok) return false;
     char buf[160];
-    snprintf(buf,sizeof(buf),"B05: vitaGL free RAM=%u VRAM=%u",
+    snprintf(buf,sizeof(buf),"B06: vitaGL free RAM=%u VRAM=%u",
              (unsigned)vglMemFree(VGL_MEM_RAM),(unsigned)vglMemFree(VGL_MEM_VRAM));
     log(buf);
+    const GLenum infoKeys[]={GL_VENDOR,GL_RENDERER,GL_VERSION};
+    const char* infoNames[]={"GL_VENDOR","GL_RENDERER","GL_VERSION"};
+    for(unsigned i=0;i<3;++i){
+        const GLubyte* v=glGetString(infoKeys[i]);
+        char line[300];std::snprintf(line,sizeof(line),"%s=%s",infoNames[i],v?(const char*)v:"unavailable");log(line);
+    }
     // The real loading artwork replaces the visible diagnostic triangle.
     loadingBegin();
     return true;
