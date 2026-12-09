@@ -20,6 +20,18 @@ extern "C" void* vglGetProcAddress(const char*);
 #define GET_GL_PROC_ADDRESS(name) vglGetProcAddress(name)
 #elif defined(QT_OPENGL_LIB) && defined(_WIN32) && !defined(_MSC_VER)''',1)
     glext.write_text(s)
+# Vita newlib does not expose BSD tm_gmtoff/tm_zone fields.
+# Use the upstream portable date formatter and explicitly use UTC on Vita.
+astro = root/'src/celengine/astro.cpp'
+s = astro.read_text()
+guard = '#if defined(__GNUC__) && !defined(_WIN32)'
+s = s.replace(guard, guard + ' && !defined(CELESTIA_VITA)')
+anchor = 'astro::TDBtoLocal(double tdb)\n{'
+if anchor not in s:
+    raise SystemExit('Expected TDBtoLocal implementation')
+if 'return astro::TDBtoUTC(tdb); // Vita UTC' not in s:
+    s = s.replace(anchor, anchor + '\n#ifdef CELESTIA_VITA\n    return astro::TDBtoUTC(tdb); // Vita UTC\n#endif', 1)
+astro.write_text(s)
 sources = []
 for directory, variable in [
     ('celutil','libcelutil_a_SOURCES'), ('celmath','libcelmath_a_SOURCES'),
