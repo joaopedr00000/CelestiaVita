@@ -18,7 +18,7 @@ jobs:
       - name: Fetch pinned original engine and GL declarations
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgl-dev libglu1-mesa-dev python3-pil
+          sudo apt-get install -y libgl-dev libglu1-mesa-dev python3-pil imagemagick
           mkdir -p work/gl-headers
           cp -r /usr/include/GL work/gl-headers/
           git clone --depth 1 --branch 1.6.4 https://github.com/CelestiaProject/Celestia.git work/upstream
@@ -26,7 +26,9 @@ jobs:
           curl -fsSL --retry 3 https://www.lua.org/ftp/lua-5.3.6.tar.gz -o work/lua.tar.gz
           echo 'fc5fd69bb8736323f026672b1b7235da613d7177e72558893a0bdcd320466d60  work/lua.tar.gz' | sha256sum -c -
           tar -xzf work/lua.tar.gz -C work
-      - name: Stage current official astronomical data (B04)
+      - name: Stage compact current astronomical data (B04)
+        env:
+          VITA_STAR_PROFILE: compact
         run: |
           git init work/modern-content
           git -C work/modern-content remote add origin https://github.com/CelestiaProject/CelestiaContent.git
