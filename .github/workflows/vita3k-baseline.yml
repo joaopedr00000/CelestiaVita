@@ -1,0 +1,37 @@
+name: Vita3K baseline laboratory
+on:
+  push:
+    branches: [vita-port]
+    paths: ['.github/workflows/vita3k-baseline.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  baseline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: CelestiaVita-0.2-test
+          run-id: 48258172259
+          github-token: ${{ github.token }}
+          path: baseline
+      - name: Verify baseline VPK checksum
+        working-directory: baseline
+        run: sha256sum -c CelestiaVita-0.2-test.vpk.sha256
+      - name: Install emulator runtime dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth mesa-utils libgl1-mesa-dri libegl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-xinerama0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libasound2t64 imagemagick
+      - name: Boot existing B02 in isolated Vita3K
+        run: xvfb-run -a -s "-screen 0 1280x800x24 +extension GLX" bash vita/vita3k-smoke.sh baseline/CelestiaVita-0.2-test.vpk baseline-report
+      - name: Collect diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: baseline-vita3k-diagnostics
+          path: baseline-report/
+          if-no-files-found: warn
