@@ -19,10 +19,31 @@ void log(const char* text) {
 bool start(){
     sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG_WIDE);
     sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT,SCE_TOUCH_SAMPLING_STATE_START);
-    vglInitExtended(0,960,544,32*1024*1024,SCE_GXM_MULTISAMPLE_NONE);
+    log("B02: entering vitaGL init (8 MiB legacy pool)");
+    vglInitExtended(8*1024*1024,960,544,32*1024*1024,SCE_GXM_MULTISAMPLE_NONE);
+    log("B02: vitaGL init returned");
     const bool ok=glGetString(GL_VERSION)!=nullptr;
     log(ok?"vitaGL context ready":"vitaGL context unavailable");
-    return ok;
+    if (!ok) return false;
+    char buf[160];
+    snprintf(buf,sizeof(buf),"B02: vitaGL free RAM=%u VRAM=%u",
+             (unsigned)vglMemFree(VGL_MEM_RAM),(unsigned)vglMemFree(VGL_MEM_VRAM));
+    log(buf);
+    // Validate the immediate pipeline before handing over to the desktop core.
+    glViewport(0,0,960,544);
+    glClearColor(0,0,0,1);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    log("B02: clear complete, testing immediate geometry");
+    glMatrixMode(GL_PROJECTION); glLoadIdentity();
+    glMatrixMode(GL_MODELVIEW); glLoadIdentity();
+    glColor4f(0.15f,0.22f,0.35f,1.0f);
+    glBegin(GL_TRIANGLES);
+    glVertex3f(-0.02f,-0.02f,0); glVertex3f(0.02f,-0.02f,0); glVertex3f(0,0.02f,0);
+    glEnd();
+    log("B02: immediate geometry complete");
+    vglSwapBuffers(GL_FALSE);
+    log("B02: first swap complete");
+    return true;
 }
 static float axis(unsigned char n){
     const float x=(float(n)-127.5f)/127.5f;
