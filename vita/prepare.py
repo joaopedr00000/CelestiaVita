@@ -308,15 +308,15 @@ if 'Vita idle cache' not in s:
 '''+anchor,1)
     rm.write_text(s)
 
-# B06: dispatch immutable octree queries to native CPU workers.
-# GL/render callbacks are replayed only on main in the original order.
+# B07: partition actual star records and deeper visible octree branches.
+# Keep the original serial traversal as an exact reference and emergency fallback.
 f=root/'src/celengine/staroctree.cpp'
 s=f.read_text()
-if 'Vita parallel octants' not in s:
+if 'Vita parallel ranges' not in s:
     s=s.replace('#include <celengine/staroctree.h>', '''#include <celengine/staroctree.h>
 #include <cstdio>
+#include <functional>
 namespace vita { bool parallelStarJobs(void(*)(void*,unsigned),void*,unsigned); void log(const char*); }
-// Declare the explicit specialization before any helper can instantiate it.
 template<> void StarOctree::processVisibleObjects(StarHandler&, const Point3f&, const Planef*, float, float) const;
 namespace {
 struct VitaVisibleStar { const Star* star; float distance,mag; };
@@ -324,60 +324,112 @@ struct VitaStarCollector : StarHandler {
     std::vector<VitaVisibleStar> hits;
     void process(const Star& s,float d,float m) override { hits.push_back(VitaVisibleStar{&s,d,m}); }
 };
-struct VitaOctants {
-    const StarOctree* nodes[8];
+struct VitaStarJob {
+    const StarOctree* subtree;
+    const Star* first;
+    unsigned count;
+    float scale,dimmest;
+};
+struct VitaStarQuery {
     Point3f position;
     const Planef* planes;
-    float limit,scale;
-    VitaStarCollector result[8];
+    float limit;
+    std::vector<VitaStarJob> jobs;
+    std::vector<VitaStarCollector> result;
+    bool reference=false;
 };
-void vitaOctantTask(void* ctx,unsigned i) {
-    VitaOctants& q=*static_cast<VitaOctants*>(ctx);
-    q.nodes[i]->processVisibleObjects(q.result[i],q.position,q.planes,q.limit,q.scale);
+void vitaStarTask(void* ctx,unsigned i) {
+    VitaStarQuery& q=*static_cast<VitaStarQuery*>(ctx);
+    const VitaStarJob& job=q.jobs[i];
+    VitaStarCollector& out=q.result[i];
+    if(job.subtree) {
+        job.subtree->processVisibleObjects(out,q.position,q.planes,q.limit,job.scale);
+    } else {
+        for(unsigned j=0;j<job.count;++j) {
+            const Star& obj=job.first[j];
+            if(obj.getAbsoluteMagnitude()<job.dimmest) {
+                const float distance=q.position.distanceTo(obj.getPosition());
+                const float mag=astro::absToAppMag(obj.getAbsoluteMagnitude(),distance);
+                if(mag<q.limit||(distance<1.0f&&obj.getOrbit()))out.process(obj,distance,mag);
+            }
+        }
+    }
 }
 }
 ''',1)
-    anchor='''            for (int i=0; i<8; ++i)
-            {
-                _children[i]->processVisibleObjects(processor,'''
+    anchor='''    // See if this node lies within the view frustum'''
     assert anchor in s
-    s=s.replace(anchor,'''            // Vita parallel octants: only root dispatches; children
-            // remain serial and never recursively enter the job pool.
-            if (scale == 10000000.0f)
+    s=s.replace(anchor,'''    // Vita parallel ranges: split large local arrays and descend through
+    // the huge upper levels before dispatch. Preserve DFS callback order.
+    static VitaStarQuery q;
+    static bool checked=false,compatible=true;
+    static unsigned queries=0;
+    if(scale==10000000.0f&&!q.reference&&compatible)
+    {
+        q.position=obsPosition;q.planes=frustumPlanes;q.limit=limitingFactor;
+        q.jobs.clear();
+        std::function<void(const StarOctree*,float,unsigned)> plan;
+        plan=[&](const StarOctree* node,float extent,unsigned depth){
+            for(unsigned i=0;i<5;++i){
+                const Planef& plane=frustumPlanes[i];
+                float r=extent*(abs(plane.normal.x)+abs(plane.normal.y)+abs(plane.normal.z));
+                if(plane.normal*Vec3f(node->cellCenterPos.x,node->cellCenterPos.y,node->cellCenterPos.z)-plane.d < -r)return;
+            }
+            // Beyond the coarse upper levels, dispatch complete branches.
+            // Leaf arrays are still split so a dense leaf cannot monopolize one core.
+            if(depth>=14&&node->_children!=NULL&&node->nObjects<=256){
+                q.jobs.push_back(VitaStarJob{node,NULL,0,extent,0});return;
+            }
+            const float minDistance=(obsPosition-node->cellCenterPos).length()-extent*StarOctree::SQRT3;
+            const float dimmest=minDistance>0?astro::appToAbsMag(limitingFactor,minDistance):1000;
+            for(unsigned i=0;i<node->nObjects;i+=256){
+                const unsigned count=std::min(256u,node->nObjects-i);
+                q.jobs.push_back(VitaStarJob{NULL,node->_firstObject+i,count,extent,dimmest});
+            }
+            if(node->_children!=NULL&&(minDistance<=0||astro::absToAppMag(node->exclusionFactor,minDistance)<=limitingFactor))
+                for(unsigned i=0;i<8;++i)plan(node->_children[i],extent*0.5f,depth+1);
+        };
+        plan(this,scale,0);
+        // Avoid scheduling more work than the query actually contains.
+        if(q.jobs.size()>=4)
+        {
+            if(q.result.size()<q.jobs.size())q.result.resize(q.jobs.size());
+            for(unsigned i=0;i<q.jobs.size();++i)q.result[i].hits.clear();
+            if(vita::parallelStarJobs(vitaStarTask,&q,(unsigned)q.jobs.size()))
             {
-                static VitaOctants q;
-                static bool checked=false, compatible=true;
-                q.position=obsPosition; q.planes=frustumPlanes;
-                q.limit=limitingFactor; q.scale=scale*0.5f;
-                for(unsigned i=0;i<8;++i) { q.nodes[i]=_children[i]; q.result[i].hits.clear(); }
-                if(compatible && vita::parallelStarJobs(vitaOctantTask,&q,8))
+                ++queries;
+                if(!checked)
                 {
-                    if(!checked)
-                    {
-                        checked=true;
-                        for(unsigned i=0;i<8;++i)
-                        {
-                            VitaStarCollector reference;
-                            q.nodes[i]->processVisibleObjects(reference,obsPosition,frustumPlanes,limitingFactor,q.scale);
-                            const auto& a=reference.hits;
-                            const auto& b=q.result[i].hits;
-                            if(a.size()!=b.size()){compatible=false;break;}
-                            for(size_t j=0;j<a.size();++j)
-                                if(a[j].star!=b[j].star||a[j].distance!=b[j].distance||a[j].mag!=b[j].mag)
-                                {compatible=false;break;}
-                            if(!compatible)break;
+                    checked=true;
+                    VitaStarCollector reference;
+                    q.reference=true;
+                    processVisibleObjects(reference,obsPosition,frustumPlanes,limitingFactor,scale);
+                    q.reference=false;
+                    size_t index=0;
+                    for(unsigned i=0;i<q.jobs.size()&&compatible;++i)
+                        for(const auto& hit:q.result[i].hits){
+                            if(index>=reference.hits.size()||hit.star!=reference.hits[index].star||hit.distance!=reference.hits[index].distance||hit.mag!=reference.hits[index].mag){compatible=false;break;}
+                            ++index;
                         }
-                        vita::log(compatible?"CPUPOOL serial comparison PASS":"CPUPOOL serial comparison FAIL; serial fallback");
+                    compatible=compatible&&index==reference.hits.size();
+                    vita::log(compatible?"CPUPOOL serial comparison PASS":"CPUPOOL serial comparison FAIL; serial fallback");
+                }
+                if(compatible){
+                    unsigned hits=0,records=0,branches=0;
+                    for(unsigned i=0;i<q.jobs.size();++i){
+                        records+=q.jobs[i].count;
+                        branches+=q.jobs[i].subtree!=NULL;
+                        for(const auto& hit:q.result[i].hits){processor.process(*hit.star,hit.distance,hit.mag);++hits;}
                     }
-                    if(compatible)
-                    {
-                        for(unsigned i=0;i<8;++i)
-                            for(const auto& hit:q.result[i].hits)
-                                processor.process(*hit.star,hit.distance,hit.mag);
-                        return;
+                    if(queries==1||queries%120==0){
+                        char msg[160];std::snprintf(msg,sizeof(msg),"STARJOBS queries=%u tasks=%u local_records=%u subtrees=%u visible=%u",queries,(unsigned)q.jobs.size(),records,branches,hits);vita::log(msg);
                     }
+                    return;
                 }
             }
+        }
+    }
+
 '''+anchor,1)
     f.write_text(s)
 
