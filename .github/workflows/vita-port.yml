@@ -45,7 +45,7 @@ jobs:
             vdpm libintl
             cmake -S vita -B work/build -DUPSTREAM_DIR=/workspace/work/upstream -DDESKTOP_GL_HEADERS=/workspace/work/gl-headers -DLUA_DIR=/workspace/work/lua-5.3.6/src -DCMAKE_BUILD_TYPE=Release
             cmake --build work/build --parallel 4 -- -k
-            vita-mksfoex -s TITLE_ID=CELV00001 -s APP_VER=00.04 "Celestia Vita" work/build/param.sfo
+            vita-mksfoex -d ATTRIBUTE2=12 -s TITLE_ID=CELV00001 -s APP_VER=00.04 "Celestia Vita" work/build/param.sfo
           '
       - name: Verify native executable
         run: test -s work/build/eboot.bin
