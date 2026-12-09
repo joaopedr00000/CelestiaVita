@@ -65,7 +65,7 @@ test -n "$vs"
 vitafs="$(dirname "$vs")"
 native_dir="$vitafs/ux0/data/CelestiaVita"
 mkdir -p "$native_dir"
-if [[ "$(basename "$vpk")" == *0.3-test* ]]; then
+if [[ "$(basename "$vpk")" == *0.3-test* || "$(basename "$vpk")" == *0.4-test* ]]; then
   lab=1
   touch "$native_dir/lab.cpu"
   "$emu" --frontend sdl --backend-renderer Vulkan "$vpk" > "$report/cpu-emulator.log" 2>&1 &
@@ -86,6 +86,10 @@ if [[ "$(basename "$vpk")" == *0.3-test* ]]; then
   test "$(grep -c "LAB PASS catalog" "$report/cpu-port.log")" -eq 9
   grep -q 'LAB PASS time controls' "$report/cpu-port.log"
   grep -q 'LAB PASS Moon' "$report/cpu-port.log"
+  if [[ "$(basename "$vpk")" == *0.4-test* ]]; then
+    grep -q "LAB PASS full stellar catalog count" "$report/cpu-port.log"
+    test "$(grep -c "^LAB PASS object " "$report/cpu-port.log")" -eq 8
+  fi
   ! grep -q 'LAB FAIL' "$report/cpu-port.log"
   kill "$pid" 2>/dev/null || true
   wait "$pid" 2>/dev/null || true
@@ -133,6 +137,10 @@ if [[ "$lab" == 1 ]]; then
   test "$(grep -c "LAB PASS catalog" "$log")" -eq 9
   test "$(grep -c "^LAB PASS navigation$" "$log")" -eq 9
   grep -q "LAB PASS Moon" "$log"
+  if [[ "$(basename "$vpk")" == *0.4-test* ]]; then
+    grep -q "LAB PASS full stellar catalog count" "$log"
+    test "$(grep -c "^LAB PASS object " "$log")" -eq 8
+  fi
   grep -q "LAB PASS time controls" "$log"
   import -window root "$report/last-planet.png"
   before="$(grep -c "^HEARTBEAT" "$log" || true)"
