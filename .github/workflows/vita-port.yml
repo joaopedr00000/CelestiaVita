@@ -4,6 +4,9 @@ on:
     branches: [vita-port]
     paths: ['vita/**', '.github/workflows/vita-port.yml']
   workflow_dispatch:
+concurrency:
+  group: celestia-vita-internal
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -24,14 +27,14 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/workspace" -w /workspace vitasdk/vitasdk:2026.08 sh -ec '
             export PATH="$VITASDK/bin:$PATH"
-            if command -v apk >/dev/null; then apk add --no-cache cmake python3; elif command -v apt-get >/dev/null; then apt-get update && apt-get install -y cmake python3; fi
+            command -v cmake && command -v python3
             vdpm vitaGL
             vdpm vitaShaRK
             vdpm libjpeg-turbo
             vdpm libpng
             vdpm libintl
             cmake -S vita -B work/build -DUPSTREAM_DIR=/workspace/work/upstream -DDESKTOP_GL_HEADERS=/workspace/work/gl-headers -DCMAKE_BUILD_TYPE=Release
-            cmake --build work/build --parallel 2
+            cmake --build work/build --parallel 4 -- -k
           '
       - name: Verify native executable
         run: test -s work/build/eboot.bin
