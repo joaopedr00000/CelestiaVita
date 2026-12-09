@@ -57,14 +57,53 @@ timeout 120 "$emu" --firmware "$work/fonts.pup" > "$report/font-install.log" 2>&
 # Installation CLI may exit 0 on errors. Verify actual installed contents.
 test -n "$(find "$work" -type f -path '*/vs0/*' -print -quit)"
 test -n "$(find "$work" -type f -path '*/sa0/*' -print -quit)"
-# Enable the native regression suite only for instrumented candidates.
+# Run CPU-only regression in the actual ARM app before requiring the
+# separately installed PSM shader compiler. No graphics claims from this.
 lab=0
+vs="$(find "$work" -type d -name vs0 -print -quit)"
+test -n "$vs"
+vitafs="$(dirname "$vs")"
+native_dir="$vitafs/ux0/data/CelestiaVita"
+mkdir -p "$native_dir"
 if [[ "$(basename "$vpk")" == *0.3-test* ]]; then
   lab=1
-  vs="$(find "$work" -type d -name vs0 -print -quit)"
-  test -n "$vs"
-  mkdir -p "$(dirname "$vs")/ux0/data/CelestiaVita"
-  touch "$(dirname "$vs")/ux0/data/CelestiaVita/lab.enable"
+  touch "$native_dir/lab.cpu"
+  "$emu" --frontend sdl --backend-renderer Vulkan "$vpk" > "$report/cpu-emulator.log" 2>&1 &
+  pid=$!
+  for i in $(seq 1 240); do
+    if [[ -f "$native_dir/port.log" ]] && grep -q "CPU LAB PASS all journeys" "$native_dir/port.log"; then break; fi
+    if ! kill -0 "$pid" 2>/dev/null; then break; fi
+    sleep 1
+  done
+  if [[ -f "$native_dir/port.log" ]]; then
+    cp "$native_dir/port.log" "$report/cpu-port.log"
+    cat "$report/cpu-port.log"
+  else
+    tail -n 80 "$report/cpu-emulator.log"
+    echo "FAIL: CPU mode never reached native log"; exit 1
+  fi
+  grep -q 'CPU LAB PASS all journeys' "$report/cpu-port.log"
+  test "$(grep -c "LAB PASS catalog" "$report/cpu-port.log")" -eq 9
+  grep -q 'LAB PASS time controls' "$report/cpu-port.log"
+  grep -q 'LAB PASS Moon' "$report/cpu-port.log"
+  ! grep -q 'LAB FAIL' "$report/cpu-port.log"
+  kill "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  pid=""
+  rm -f "$native_dir/lab.cpu" "$native_dir/port.log"
+  echo 'PASS: native ARM simulation without graphics' | tee "$report/cpu-result.txt"
+  touch "$native_dir/lab.enable"
+fi
+# Use an operator-provided, locally extracted PSM module only; never
+# publish the module or include it in a VPK or diagnostic artifact.
+if [[ -n "${VITA_SHADER_COMPILER:-}" ]]; then
+  test -s "$VITA_SHADER_COMPILER"
+  mkdir -p "$vitafs/ur0/data"
+  cp "$VITA_SHADER_COMPILER" "$vitafs/ur0/data/libshacccg.suprx"
+fi
+if [[ ! -s "$vitafs/ur0/data/libshacccg.suprx" && ! -s "$vitafs/ur0/data/external/libshacccg.suprx" ]]; then
+  echo 'BLOCKED: provide an extracted PSM runtime shader compiler to run native graphics tests' | tee "$report/graphics-blocker.txt"
+  exit 1
 fi
 # Vita3K accepts a content path for install+run. Install the exact VPK being tested.
 "$emu" --frontend sdl --backend-renderer Vulkan "$vpk" > "$report/emulator-stdout.log" 2>&1 &
