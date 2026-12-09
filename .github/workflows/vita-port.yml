@@ -26,6 +26,13 @@ jobs:
           curl -fsSL --retry 3 https://www.lua.org/ftp/lua-5.3.6.tar.gz -o work/lua.tar.gz
           echo 'fc5fd69bb8736323f026672b1b7235da613d7177e72558893a0bdcd320466d60  work/lua.tar.gz' | sha256sum -c -
           tar -xzf work/lua.tar.gz -C work
+      - name: Stage current official astronomical data (B04)
+        run: |
+          git init work/modern-content
+          git -C work/modern-content remote add origin https://github.com/CelestiaProject/CelestiaContent.git
+          git -C work/modern-content fetch --depth 1 origin 29b6d4bd6ac4792deffeada5444625a0a9de11df
+          git -C work/modern-content checkout --detach FETCH_HEAD
+          /usr/bin/python3 vita/import_modern_content.py work/upstream work/modern-content work/vita3k-report
       - name: Cross compile original engine (internal only)
         run: |
           docker run --rm -v "$PWD:/workspace" -w /workspace vitasdk/vitasdk:2026.08 sh -ec '
@@ -42,13 +49,6 @@ jobs:
           '
       - name: Verify native executable
         run: test -s work/build/eboot.bin
-      - name: Stage current official astronomical data (B04)
-        run: |
-          git init work/modern-content
-          git -C work/modern-content remote add origin https://github.com/CelestiaProject/CelestiaContent.git
-          git -C work/modern-content fetch --depth 1 origin 29b6d4bd6ac4792deffeada5444625a0a9de11df
-          git -C work/modern-content checkout --detach FETCH_HEAD
-          /usr/bin/python3 vita/import_modern_content.py work/upstream work/modern-content work/vita3k-report
       - name: Package and verify installable VPK
         run: python3 vita/package.py work/upstream work/build work/dist/CelestiaVita-0.4-test.vpk
       - name: Install emulator runtime dependencies
