@@ -3,6 +3,7 @@
 from pathlib import Path
 import hashlib
 import sys
+import struct
 import zipfile
 
 root, build, output = (Path(p).resolve() for p in sys.argv[1:])
@@ -36,6 +37,19 @@ with zipfile.ZipFile(output) as z:
     assert set(required + ["eboot.bin", "sce_sys/param.sfo"]).issubset(z.namelist())
     assert z.read("sce_sys/param.sfo")[:4] == b"\x00PSF"
     assert z.read("eboot.bin")[:4] == b"SCE\x00"
+    # Inspect the final archived SFO, not just the command-line flags.
+    if (root / "content-manifest.json").is_file():
+        sfo=z.read("sce_sys/param.sfo")
+        magic,version,keys,data,count=struct.unpack_from("<4sIIII",sfo)
+        attrs=[]
+        for i in range(count):
+            keyoff,fmt,length,maxlen,offset=struct.unpack_from("<HHIII",sfo,20+i*16)
+            key=sfo[keys+keyoff:sfo.index(b"\\0",keys+keyoff)]
+            if key==b"ATTRIBUTE2":
+                assert fmt==0x0404 and length==4, "ATTRIBUTE2 must be uint32"
+                attrs.append(struct.unpack_from("<I",sfo,data+offset)[0])
+        assert attrs==[12], f"Extended memory missing or invalid: {attrs}"
+        print("Verified packaged ATTRIBUTE2=12 (+109 MiB)")
     assert any(n.startswith("textures/medres/") and n.endswith((".jpg", ".png", ".dds")) for n in z.namelist())
     print("Verified VPK:", len(z.namelist()), "entries")
 digest = hashlib.sha256(output.read_bytes()).hexdigest()
