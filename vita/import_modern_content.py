@@ -3,7 +3,7 @@
 A candidate, not proof of compatibility. Fail on unknown unit syntax.
 Preserve source provenance; never synthesize a surface or an orbit.
 """
-import hashlib, json, pathlib, re, shutil, struct, sys, subprocess
+import hashlib, json, pathlib, re, shutil, struct, sys, subprocess, math, os
 from collections import Counter
 from PIL import Image
 
@@ -93,25 +93,59 @@ with p.open("rb") as f:
 if magic!=b"CELSTARS" or version!=0x100 or p.stat().st_size!=14+20*count:
     raise SystemExit("Incompatible stellar binary layout")
 print("Official complete binary stellar catalog:",count,"records")
-# Stable ID order makes the legacy loading index unnecessary. Preserve every
-# 20-byte record bit-for-bit (only order changes). Verify count and uniqueness.
+# Keep modern measurements, all named stars, Hipparcos IDs and catalog
+# dependencies. The cutoff uses APPARENT (not absolute) magnitude from Sol.
+source_count=count
 raw=p.read_bytes()
 records=memoryview(raw)[14:]
-ids=[r[0] for r in struct.iter_unpack("<I12x4x", records)]
-if len(ids)!=count:
-    raise SystemExit("Invalid star record count")
-if any(ids[i]>ids[i+1] for i in range(count-1)):
-    order=sorted(range(count),key=ids.__getitem__)
-    with p.open("wb") as f:
-        f.write(raw[:14])
-        for i in order:
-            f.write(records[i*20:(i+1)*20])
-    print("Sorted full stellar catalog by ID without dropping records")
-else:
-    print("Full stellar catalog already sorted by ID")
+profile=os.environ.get("VITA_STAR_PROFILE","compact")
+if profile not in ("compact","full"): raise ValueError("Invalid stellar profile")
+required_ids={0}
+name_ids={}
+for line in (modern/"data/starnames.dat").read_text(encoding="utf-8-sig").splitlines():
+    fields=line.split(":")
+    if fields[0].isdigit():
+        ident=int(fields[0]); required_ids.add(ident)
+        for name in fields[1:]: name_ids[name.strip().casefold()]=ident
+# All explicit STC catalog identifiers and references, including fainter
+# exoplanet hosts and barycenters, must survive the brightness cut.
+for name in stars+solar:
+    txt=(modern/"data"/name).read_text(encoding="utf-8-sig")
+    txt=re.sub(r'(?m)#[^\n]*','',txt)
+    if name.endswith(".stc"):
+        required_ids.update(int(x) for x in re.findall(r'(?m)^\s*(?:(?:Modify|Replace|Add|Barycenter|Star)\s+)*(\d+)\s*(?=["{\n])',txt))
+        required_ids.update(int(x) for x in re.findall(r'\bOrbitBarycenter\s+(\d+)',txt))
+    required_ids.update(int(x) for x in re.findall(r'\bHIP\s+(\d+)',txt,re.I))
+    for alias in re.findall(r'"([^"\n]+)"',txt):
+        for part in alias.split(":"):
+            ident=name_ids.get(part.strip().casefold())
+            if ident is not None: required_ids.add(ident)
+# Keep HD/SAO host references if present in any catalog (cross-index records
+# are uint32 external ID + uint32 internal ID after the ten-byte header).
+for name,prefix in [("starxindex-hd.dat","HD"),("starxindex-sao.dat","SAO")]:
+    wanted=set()
+    for cat in stars+solar:
+        wanted.update(int(x) for x in re.findall(r'\b'+prefix+r'\s+(\d+)',(modern/"data"/cat).read_text(encoding="utf-8-sig"),re.I))
+    x=(modern/"data"/name).read_bytes()
+    if x[:8]!=b"CELINDEX" or len(x)<10 or (len(x)-10)%8:
+        raise ValueError("Unknown cross-index layout "+name)
+    required_ids.update(internal for external,internal in struct.iter_unpack("<II",x[10:]) if external in wanted)
+kept=[]
+for i,(ident,x,y,z,absolute,spectral) in enumerate(struct.iter_unpack("<IfffhH",records)):
+    distance=math.sqrt(x*x+y*y+z*z)
+    apparent=absolute/256.0+5*math.log10(max(distance,1e-9)/32.61563777167433)
+    if profile=="full" or ident<=120404 or ident in required_ids or apparent<=8.0:
+        kept.append((ident,i))
+kept.sort()
+count=len(kept)
+if count<90000 or count>source_count: raise ValueError("Unexpected selected star count")
+if profile=="compact" and count>=source_count: raise ValueError("Compact profile did not reduce catalog")
+with p.open("wb") as f:
+    f.write(struct.pack("<8sHI",magic,version,count))
+    for _,i in kept: f.write(records[i*20:(i+1)*20])
+print(f"Stellar profile {profile}: retained {count} / {source_count} binary records")
 remember(modern/"data/stars.dat",p)
-del ids, records, raw
-
+del kept,records,raw
 for src in (modern/"data").glob("*.license"):
     copy(src,root/"data"/src.name)
 
@@ -197,10 +231,11 @@ for name in ["README","COPYING","LICENSE","LICENSES"]:
     src=modern/name
     if src.is_dir(): shutil.copytree(src,credit/name,dirs_exist_ok=True)
     elif src.is_file(): shutil.copy2(src,credit/name)
-manifest={"content_commit":commit,"binary_stars":count,"star_catalogs":stars,
+manifest={"content_commit":commit,"binary_stars":count,"source_binary_stars":source_count,"star_profile":profile,"magnitude_limit":8.0,"star_catalogs":stars,
           "solar_catalogs":solar,"deep_sky_catalogs":deep,"unit_adaptations":dict(conversions),
           "textures":len(chosen),"files":files,
-          "limitations":["legacy parser and renderer may ignore modern fields",
+          "limitations":["compact profile omits faint unnamed stars not referenced by catalogs",
+                         "legacy parser and renderer may ignore modern fields",
                          "unobserved surfaces may contain reconstructed or illustrative regions",
                          "no claim of full compatibility or physical Vita stability",
                          "stars.dat has CC BY-NC 3.0 IGO restrictions"]}
