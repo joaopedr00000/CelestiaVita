@@ -1,0 +1,8 @@
+#pragma once
+#define PACKAGE "celestia"
+#define PACKAGE_NAME "Celestia"
+#define PACKAGE_VERSION "1.6.4"
+#define VERSION "1.6.4"
+#define HAVE_SSTREAM 1
+#define STDC_HEADERS 1
+#cmakedefine HAVE_BYTESWAP_H 1
