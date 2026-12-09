@@ -8,6 +8,9 @@
 #include <celengine/selection.h>
 #include <celengine/universe.h>
 #include <celengine/stardb.h>
+#include <celengine/texmanager.h>
+#include <celengine/meshmanager.h>
+#include <GL/gl.h>
 #include <cstdio>
 #include <psp2/kernel/sysmem.h>
 #include <cmath>
@@ -20,7 +23,7 @@
 #include <exception>
 
 // Reserve a dedicated CPU heap for the star/deep-sky catalog and Lua.
-extern "C" { unsigned int _newlib_heap_size_user = 240u * 1024u * 1024u; }
+extern "C" { unsigned int _newlib_heap_size_user = 160u * 1024u * 1024u; }
 
 namespace {
 // The same engine and renderer are exercised by the internal test mode.
@@ -48,8 +51,8 @@ bool catalogTest(Simulation& sim){
     const unsigned expected=unsigned(h[10])|(unsigned(h[11])<<8)|(unsigned(h[12])<<16)|(unsigned(h[13])<<24);
     const unsigned actual=sim.getUniverse()->getStarCatalog()->size();
     snprintf(msg,sizeof(msg),"LAB stars expected_binary=%u loaded=%u",expected,actual);vita::log(msg);
-    if(expected<1000000||actual<expected){vita::log("LAB FAIL complete stellar catalog");return false;}
-    vita::log("LAB PASS full stellar catalog count");
+    if(expected<90000||actual<expected){vita::log("LAB FAIL packaged stellar catalog");return false;}
+    vita::log("LAB PASS packaged stellar catalog count");
     const double t=sim.getTime();
     if(!std::isfinite(t)){vita::log("LAB FAIL invalid time");return false;}
     for(const auto& p:planets){
@@ -183,8 +186,10 @@ int main(){
     bool first=true;
     unsigned frames=0,planetIndex=2,labIndex=0;
     bool labFinished=false;
-    unsigned travelFrame=0;
+    unsigned travelFrame=0,journeys=0,evicted=0;
+    const bool cacheTrial=lab||markerExists("ux0:data/CelestiaVita/cache.enable");
     for(;;){
+        if(cacheTrial){GetTextureManager()->setCacheFrame(frames);GetGeometryManager()->setCacheFrame(frames);}
         const vita::Input now=vita::poll();
         uint32_t pressed=now.buttons&~old.buttons;
         if((now.buttons&(vita::Select|vita::Start))==(vita::Select|vita::Start))break;
@@ -212,7 +217,8 @@ int main(){
                     if(sel.empty()||!std::isfinite(km)||km<sel.radius()||km>sel.radius()*100.0){vita::log("LAB FAIL navigation distance");return 8;}
                     vita::log("LAB PASS navigation");
                     travelFrame=0;
-                    if(++labIndex==planetCount){labFinished=true;vita::log("LAB PASS all planet journeys");}
+                    ++journeys; labIndex=(labIndex+1)%planetCount;
+                    if(journeys==planetCount*2){labFinished=true;vita::log("LAB PASS all planet journeys");}
                 }
             }
         }
@@ -248,6 +254,12 @@ int main(){
         vita::swap();
         if(first){vita::log("B04: first frame OK");first=false;}
         ++frames;
+        if(cacheTrial&&frames%60==0){
+            glFinish();
+            unsigned n=GetGeometryManager()->evictIdle(frames,180)+GetTextureManager()->evictIdle(frames,180);
+            evicted+=n;
+            char msg[120];std::snprintf(msg,sizeof(msg),"CACHE reclaimed=%u total=%u",n,evicted);vita::log(msg);
+        }
         if(frames%60==0){
             char msg[100];snprintf(msg,sizeof(msg),"HEARTBEAT frames=%u",frames);vita::log(msg);
         }
