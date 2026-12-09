@@ -1,0 +1,37 @@
+name: Vita port development compile
+on:
+  push:
+    branches: [vita-port]
+    paths: ['vita/**', '.github/workflows/vita-port.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch pinned original engine and GL declarations
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl-dev libglu1-mesa-dev
+          mkdir -p work/gl-headers
+          cp -r /usr/include/GL work/gl-headers/
+          git clone --depth 1 --branch 1.6.4 https://github.com/CelestiaProject/Celestia.git work/upstream
+          git -C work/upstream rev-parse HEAD
+      - name: Cross compile original engine (internal only)
+        run: |
+          docker run --rm -v "$PWD:/workspace" -w /workspace vitasdk/vitasdk:2026.08 sh -ec '
+            export PATH="$VITASDK/bin:$PATH"
+            if command -v apk >/dev/null; then apk add --no-cache cmake python3; elif command -v apt-get >/dev/null; then apt-get update && apt-get install -y cmake python3; fi
+            vdpm vitaGL
+            vdpm vitaShaRK
+            vdpm libjpeg-turbo
+            vdpm libpng
+            vdpm libintl
+            cmake -S vita -B work/build -DUPSTREAM_DIR=/workspace/work/upstream -DDESKTOP_GL_HEADERS=/workspace/work/gl-headers -DCMAKE_BUILD_TYPE=Release
+            cmake --build work/build --parallel 2
+          '
+      - name: Verify native executable
+        run: test -s work/build/eboot.bin
