@@ -78,6 +78,29 @@ for key,names in [("StarCatalogs",stars),("SolarSystemCatalogs",solar),("DeepSky
 s=s.replace("data/hdxindex.dat","data/starxindex-hd.dat").replace("data/saoxindex.dat","data/starxindex-sao.dat")
 # Old Gliese cross-index is for the old HIP catalog, not this snapshot.
 s=re.sub(r'(?m)^\s*GlieseCrossIndex[^\n]*',"",s)
+s=re.sub(r'(?ms)^StarTextures\s*\{[^}]*\}', '''StarTextures
+{
+ Default "astar.*"
+ O "ostar.*"
+ B "bstar.*"
+ A "astar.*"
+ F "fstar.*"
+ G "gstar.*"
+ K "kstar.*"
+ M "mstar.*"
+ C "redgiant.*"
+ R "redgiant.*"
+ N "redgiant.*"
+ S "redgiant.*"
+ WC "ostar.*"
+ WN "ostar.*"
+ WO "ostar.*"
+ L "lstar.*"
+ T "browndwarf.*"
+ Y "exo-class4night.*"
+ WD "whitedwarf.*"
+ NeutronStar "ostar.*"
+}''',s,count=1)
 cfg.write_text(s)
 
 # Official textures use the same equirectangular orientation as their new
