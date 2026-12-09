@@ -26,7 +26,7 @@ target_include_directories(celestia_lua PUBLIC "${LUA_DIR}")
 # supports 64-bit long long on ARM. Use compiler-provided limits in both
 # translation modes, keeping the Lua integer ABI identical.
 target_compile_definitions(celestia_lua PUBLIC LUA_COMPAT_5_2 LLONG_MAX=__LONG_LONG_MAX__ "LLONG_MIN=(-__LONG_LONG_MAX__-1LL)")
-add_executable(celestia_vita main.cpp platform.cpp glu_compat.cpp ${CELESTIA_SOURCES})
+add_executable(celestia_vita main.cpp platform.cpp glu_compat.cpp star_workers.cpp ${CELESTIA_SOURCES})
 include(CheckIncludeFileCXX)
 check_include_file_cxx(byteswap.h HAVE_BYTESWAP_H)
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/config.h.in" "${CMAKE_CURRENT_BINARY_DIR}/config.h")
