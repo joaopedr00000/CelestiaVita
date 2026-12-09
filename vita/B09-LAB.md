@@ -1,0 +1,7 @@
+# B09 performance laboratory
+Normal use is fixed to 30 FPS, native 960x544, unchanged astronomical content and textures, no forced overclock. New ARM NEON kernels cover groups of four stellar distances and single-texture sphere vertices; selection is automatic after exact scalar comparison and conservative timing on the running device. Star catalog reference comparison remains in place. Kernel timings do not establish overall FPS. No fast-math for astronomical data. Render hot files use O2, kernel O3. Exact CPU sphere geometry cache has four slots of at most 512 KiB each and copies to the original buffer before draw; it is not a persistent GPU VBO cache.
+## On real Vita
+1. Launch normally and visit Earth near/far, Sun, Saturn, dense star fields. Record port.log and screenshots.
+2. To measure headroom only, create empty ux0:data/CelestiaVita/limit-lab.enable, restart, repeat identical scenes. Delete marker and restart to restore 30 FPS cap. Uncapped mode may use more power.
+3. In limit lab only, create neon-scalar.enable as well to compare scalar path; remove it to restore automatic NEON. Multicore always remains automatic. Compare same clocks, views and data. Logs rotate.
+NEON bench: scalar and SIMD microbench us plus active flags. MESHCACHE: per-240-call hit/miss count and copied bytes. PACER: active work, sleep, over-budget frames, target=0 for uncapped. No graphics settings or clock changes are made. GPU bottlenecks, visual accuracy and hardware performance require real-device testing.

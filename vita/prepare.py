@@ -316,6 +316,7 @@ if 'Vita parallel ranges' not in s:
     s=s.replace('#include <celengine/staroctree.h>', '''#include <celengine/staroctree.h>
 #include <cstdio>
 #include <functional>
+#include "neon_lab.h"
 namespace vita { bool parallelStarJobs(void(*)(void*,unsigned),void*,unsigned); void log(const char*); }
 template<> void StarOctree::processVisibleObjects(StarHandler&, const Point3f&, const Planef*, float, float) const;
 namespace {
@@ -345,7 +346,24 @@ void vitaStarTask(void* ctx,unsigned i) {
     if(job.subtree) {
         job.subtree->processVisibleObjects(out,q.position,q.planes,q.limit,job.scale);
     } else {
-        for(unsigned j=0;j<job.count;++j) {
+        unsigned j=0;
+        if(vita::neonDistances()){
+            // Gather only groups with four eligible stars. Preserve callback order.
+            for(;j+4<=job.count;j+=4){
+                bool all=true;
+                for(unsigned k=0;k<4;++k)if(!(job.first[j+k].getAbsoluteMagnitude()<job.dimmest))all=false;
+                if(all){
+                    float x[4],y[4],z[4],d[4];
+                    for(unsigned k=0;k<4;++k){const Point3f p=job.first[j+k].getPosition();x[k]=p.x;y[k]=p.y;z[k]=p.z;}
+                    vita::distance4(q.position.x,q.position.y,q.position.z,x,y,z,d);
+                    for(unsigned k=0;k<4;++k){const Star& obj=job.first[j+k];const float mag=astro::absToAppMag(obj.getAbsoluteMagnitude(),d[k]);if(mag<q.limit||(d[k]<1.0f&&obj.getOrbit()))out.process(obj,d[k],mag);}
+                }else for(unsigned k=0;k<4;++k){
+                    const Star& obj=job.first[j+k];
+                    if(obj.getAbsoluteMagnitude()<job.dimmest){const float d=q.position.distanceTo(obj.getPosition());const float mag=astro::absToAppMag(obj.getAbsoluteMagnitude(),d);if(mag<q.limit||(d<1.0f&&obj.getOrbit()))out.process(obj,d,mag);}
+                }
+            }
+        }
+        for(;j<job.count;++j) {
             const Star& obj=job.first[j];
             if(obj.getAbsoluteMagnitude()<job.dimmest) {
                 const float distance=q.position.distanceTo(obj.getPosition());
@@ -539,6 +557,75 @@ if 'void CelestiaCore::vitaResetClock' not in s:
     anchor='void CelestiaCore::tick()'
     assert anchor in s
     core.write_text(s.replace(anchor,'void CelestiaCore::vitaResetClock() { sysTime=timer->getTime(); }\n\n'+anchor,1))
+
+# B09: bounded exact CPU geometry cache; keep existing GL buffer ownership.
+mesh=root/'src/celengine/lodspheremesh.cpp'
+s=mesh.read_text()
+if 'Vita B09 mesh cache' not in s:
+    s='#include "neon_lab.h"\n#include <vector>\n#include <cstring>\n'+s
+    anchor='    int vindex = 0;\n    for (int phi = phi0; phi <= phi1; phi += ri.step)'
+    assert anchor in s
+    s=s.replace(anchor,'''    // Vita B09 mesh cache: geometry depends only on patch and UV layout.
+    // Four slots, each at most 512 KiB. Never retain GL pointers or texture IDs.
+    struct MeshKey {
+        int phi,theta,extent,step,attributes,textures,stride;
+        float uv[MAX_SPHERE_MESH_TEXTURES*4];
+    };
+    struct MeshEntry { MeshKey key; std::vector<float> data; unsigned age=0; bool valid=false; };
+    static MeshEntry cache[4];
+    static unsigned age=0;
+    MeshKey key={};
+    key.phi=phi0;key.theta=theta0;key.extent=extent;key.step=ri.step;
+    key.attributes=ri.attributes;key.textures=nTexturesUsed;key.stride=vertexSize;
+    for(int i=0;i<nTexturesUsed;++i){key.uv[4*i]=du[i];key.uv[4*i+1]=dv[i];key.uv[4*i+2]=u0[i];key.uv[4*i+3]=v0[i];}
+    const size_t floats=size_t(phiExtent/ri.step+1)*size_t(thetaExtent/ri.step+1)*size_t(vertexSize);
+    const size_t bytes=floats*sizeof(float);
+    const bool eligible=bytes<=512u*1024u && bytes>0;
+    MeshEntry* cached=NULL;
+    if(eligible)for(auto& entry:cache)
+        if(entry.valid && entry.data.size()==floats && std::memcmp(&entry.key,&key,sizeof(key))==0){cached=&entry;break;}
+    vita::meshCacheStats(cached!=NULL,bytes);
+    if(cached){std::memcpy(vertices,cached->data.data(),bytes);cached->age=++age;}
+    else {
+    int vindex = 0;
+    for (int phi = phi0; phi <= phi1; phi += ri.step)''',1)
+    anchor='''        else
+        {
+            for (int theta = theta0; theta <= theta1; theta += ri.step)
+            {
+                float ctheta = cosTheta[theta];'''
+    assert anchor in s
+    s=s.replace(anchor,'''        else
+        {
+            int theta=theta0;
+            if(vita::neonMesh() && nTexturesUsed==1 && vertexSize==5){
+                for(;theta+3*ri.step<=theta1;theta+=4*ri.step){
+                    float ct[4],st[4],th[4];
+                    for(int k=0;k<4;++k){int t=theta+k*ri.step;ct[k]=cosTheta[t];st[k]=sinTheta[t];th[k]=float(t);}
+                    vita::sphere4(cphi,sphi,ct,st,th,u0[0],du[0],v0[0]-phi*dv[0],vertices+vindex);
+                    vindex+=20;
+                }
+            }
+            for (; theta <= theta1; theta += ri.step)
+            {
+                float ctheta = cosTheta[theta];''',1)
+    anchor='    if (useVertexBuffers)\n    {\n        vertices = NULL;\n        if (!glx::glUnmapBufferARB(GL_ARRAY_BUFFER_ARB))'
+    assert anchor in s
+    s=s.replace(anchor,'''    if(eligible && size_t(vindex)==floats){
+        MeshEntry* dst=&cache[0];
+        for(auto& entry:cache){if(!entry.valid){dst=&entry;break;}if(entry.age<dst->age)dst=&entry;}
+        // Allocation failure must never stop rendering.
+        dst->valid=false;
+        try{dst->data.assign(vertices,vertices+floats);dst->key=key;dst->age=++age;dst->valid=true;}
+        catch(const std::bad_alloc&){std::vector<float>().swap(dst->data);}
+    }
+    }
+    if (useVertexBuffers)
+    {
+        vertices = NULL;
+        if (!glx::glUnmapBufferARB(GL_ARRAY_BUFFER_ARB))''',1)
+    mesh.write_text(s)
+
 
 sources = []
 for directory, variable in [

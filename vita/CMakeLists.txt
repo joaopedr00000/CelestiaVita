@@ -26,13 +26,16 @@ target_include_directories(celestia_lua PUBLIC "${LUA_DIR}")
 # supports 64-bit long long on ARM. Use compiler-provided limits in both
 # translation modes, keeping the Lua integer ABI identical.
 target_compile_definitions(celestia_lua PUBLIC LUA_COMPAT_5_2 LLONG_MAX=__LONG_LONG_MAX__ "LLONG_MIN=(-__LONG_LONG_MAX__-1LL)")
-add_executable(celestia_vita main.cpp platform.cpp glu_compat.cpp star_workers.cpp navigation_ui.cpp ${CELESTIA_SOURCES})
+add_executable(celestia_vita main.cpp platform.cpp glu_compat.cpp star_workers.cpp navigation_ui.cpp neon_lab.cpp ${CELESTIA_SOURCES})
 include(CheckIncludeFileCXX)
 check_include_file_cxx(byteswap.h HAVE_BYTESWAP_H)
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/config.h.in" "${CMAKE_CURRENT_BINARY_DIR}/config.h")
-target_include_directories(celestia_vita PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${UPSTREAM_DIR}/src" "${DESKTOP_GL_HEADERS}")
+target_include_directories(celestia_vita PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}" "${UPSTREAM_DIR}/src" "${DESKTOP_GL_HEADERS}")
 target_compile_definitions(celestia_vita PRIVATE CELESTIA_VITA=1 CELX LUA_VER=0x050300 LUA_COMPAT_5_2 PACKAGE="celestia" VERSION="1.6.4" CONFIG_DATA_DIR="app0:" HIP_DATA_DIR="app0:" LOCALEDIR="app0:locale")
 target_compile_options(celestia_vita PRIVATE -Os -Wno-deprecated-declarations -Wno-psabi)
+# Target hot render code only, preserve double-precision astronomy and strict FP.
+set_source_files_properties(neon_lab.cpp PROPERTIES COMPILE_OPTIONS "-O3;-mfpu=neon;-ffp-contract=off")
+set_source_files_properties("${UPSTREAM_DIR}/src/celengine/staroctree.cpp" "${UPSTREAM_DIR}/src/celengine/lodspheremesh.cpp" "${UPSTREAM_DIR}/src/celengine/render.cpp" PROPERTIES COMPILE_OPTIONS "-O2;-ffp-contract=off")
 target_compile_options(celestia_lua PRIVATE -Os)
 target_link_options(celestia_vita PRIVATE -Wl,--strip-debug)
 target_link_libraries(celestia_vita PRIVATE celestia_lua vitaGL vitashark SceShaccCgExt mathneon jpeg png z intl m
