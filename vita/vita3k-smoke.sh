@@ -87,7 +87,7 @@ if [[ "$(basename "$vpk")" == *0.3-test* || "$(basename "$vpk")" == *0.4-test* ]
   grep -q 'LAB PASS time controls' "$report/cpu-port.log"
   grep -q 'LAB PASS Moon' "$report/cpu-port.log"
   if [[ "$(basename "$vpk")" == *0.4-test* ]]; then
-    grep -q "LAB PASS full stellar catalog count" "$report/cpu-port.log"
+    grep -q "LAB PASS packaged stellar catalog count" "$report/cpu-port.log"
     test "$(grep -c "^LAB PASS object " "$report/cpu-port.log")" -eq 8
   fi
   ! grep -q 'LAB FAIL' "$report/cpu-port.log"
@@ -135,10 +135,15 @@ if [[ "$lab" == 1 ]]; then
   done
   grep -q "LAB PASS all planet journeys" "$log"
   test "$(grep -c "LAB PASS catalog" "$log")" -eq 9
-  test "$(grep -c "^LAB PASS navigation$" "$log")" -eq 9
+  if [[ "$(basename "$vpk")" == *0.4-test* ]]; then
+    test "$(grep -c "^LAB PASS navigation$" "$log")" -eq 18
+    grep -Eq "CACHE reclaimed=[1-9][0-9]*" "$log"
+  else
+    test "$(grep -c "^LAB PASS navigation$" "$log")" -eq 9
+  fi
   grep -q "LAB PASS Moon" "$log"
   if [[ "$(basename "$vpk")" == *0.4-test* ]]; then
-    grep -q "LAB PASS full stellar catalog count" "$log"
+    grep -q "LAB PASS packaged stellar catalog count" "$log"
     test "$(grep -c "^LAB PASS object " "$log")" -eq 8
   fi
   grep -q "LAB PASS time controls" "$log"
