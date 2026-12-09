@@ -9,6 +9,7 @@
 #include <celengine/universe.h>
 #include <celengine/stardb.h>
 #include <cstdio>
+#include <psp2/kernel/sysmem.h>
 #include <cmath>
 #include <ctime>
 #include <cstdlib>
@@ -19,7 +20,7 @@
 #include <exception>
 
 // Reserve a dedicated CPU heap for the star/deep-sky catalog and Lua.
-extern "C" { unsigned int _newlib_heap_size_user = 192u * 1024u * 1024u; }
+extern "C" { unsigned int _newlib_heap_size_user = 240u * 1024u * 1024u; }
 
 namespace {
 // The same engine and renderer are exercised by the internal test mode.
@@ -117,6 +118,19 @@ int main(){
     char heapMsg[100];
     std::snprintf(heapMsg,sizeof(heapMsg),"B04: configured newlib heap %u MiB",_newlib_heap_size_user/(1024u*1024u));
     vita::log(heapMsg);
+    SceKernelFreeMemorySizeInfo mem{};
+    mem.size=sizeof(mem);
+    const int memResult=sceKernelGetFreeMemorySize(&mem);
+    if(memResult>=0){
+        char info[160];
+        std::snprintf(info,sizeof(info),"B04: free user=%u MiB CDRAM=%u MiB phycont=%u MiB",
+            (unsigned)mem.size_user/(1024u*1024u),
+            (unsigned)mem.size_cdram/(1024u*1024u),
+            (unsigned)mem.size_phycont/(1024u*1024u));
+        vita::log(info);
+    }else{
+        vita::log("B04: system free-memory query unavailable");
+    }
     if(chdir("app0:")!=0){vita::log("Cannot enter app0");return 1;}
     const bool cpuLab=markerExists("ux0:data/CelestiaVita/lab.cpu");
     if(!cpuLab&&!vita::start())return 1;
