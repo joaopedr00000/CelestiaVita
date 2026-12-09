@@ -28,9 +28,30 @@ emu="$work/squashfs-root/AppRun"
 "$emu" --help > "$report/help.txt"
 grep -q -- '--frontend' "$report/help.txt"
 glxinfo -B > "$report/glxinfo.txt"
-# Only official Sony distribution; never archive or redistribute firmware.
-curl -fL --retry 2 --max-time 120 'https://dmx01.psv.update.playstation.net/update/psv/image/2022_0209/rel_f2c7b12fe85496ec88a0391b514d6e3b/PSVUPDAT.PUP' -o "$work/firmware.pup"
+# Use Sony's published update hosts; legacy HTTP is acceptable only with
+# a pinned SHA-256 for the complete public firmware file. No TLS bypass.
+get_firmware() {
+  local target="$1" digest="$2"; shift 2
+  local url
+  for url in "$@"; do
+    echo "Trying official firmware URL: $url" | tee -a "$report/setup.log"
+    if curl -fL --retry 1 --connect-timeout 10 --max-time 100 "$url" -o "$target" 2>>"$report/setup.log" &&
+       echo "$digest  $target" | sha256sum -c -; then return 0; fi
+    rm -f "$target"
+  done
+  cat "$report/setup.log"
+  return 1
+}
+get_firmware "$work/firmware.pup" 6ef6dc8da6db026f28647713e473486d770087a605c52a8d751bfca7478386cf \
+  'https://dmx01.psv.update.playstation.net/update/psv/image/2022_0209/rel_f2c7b12fe85496ec88a0391b514d6e3b/PSVUPDAT.PUP' \
+  'http://dmx01.psv.update.playstation.net/update/psv/image/2022_0209/rel_f2c7b12fe85496ec88a0391b514d6e3b/PSVUPDAT.PUP'
+get_firmware "$work/fonts.pup" c3c03fc7363dd573d90e5157629bf11551f434b283cc898d9ffc71dd716b791c \
+  'http://dus01.psp2.update.playstation.net/update/psp2/image/2022_0209/sd_59dcf059d3328fb67be7e51f8aa33418/PSP2UPDAT.PUP'
 timeout 120 "$emu" --firmware "$work/firmware.pup" > "$report/firmware-install.log" 2>&1 || { cat "$report/firmware-install.log"; exit 1; }
+timeout 120 "$emu" --firmware "$work/fonts.pup" > "$report/font-install.log" 2>&1 || { cat "$report/font-install.log"; exit 1; }
+# Installation CLI may exit 0 on errors. Verify actual installed contents.
+test -n "$(find "$work" -type f -path '*/vs0/*' -print -quit)"
+test -n "$(find "$work" -type f -path '*/sa0/*' -print -quit)"
 # Vita3K accepts a content path for install+run. Install the exact VPK being tested.
 "$emu" --frontend sdl --backend-renderer OpenGL "$vpk" > "$report/emulator-stdout.log" 2>&1 &
 pid=$!
