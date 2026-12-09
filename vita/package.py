@@ -50,7 +50,9 @@ with zipfile.ZipFile(output) as z:
                 attrs.append(struct.unpack_from("<I",sfo,data+offset)[0])
         assert attrs==[12], f"Extended memory missing or invalid: {attrs}"
         print("Verified packaged ATTRIBUTE2=12 (+109 MiB)")
-    assert any(n.startswith("textures/medres/") and n.endswith((".jpg", ".png", ".dds")) for n in z.namelist())
+    assert any(n.startswith("textures/lores/") and n.endswith(".dds") for n in z.namelist())
+    assert not any(n.startswith(("textures/medres/","textures/hires/")) for n in z.namelist())
+    assert not any(n.startswith("textures/") and n.endswith(".ctx") for n in z.namelist())
     print("Verified VPK:", len(z.namelist()), "entries")
 digest = hashlib.sha256(output.read_bytes()).hexdigest()
 output.with_suffix(".vpk.sha256").write_text(digest + "  " + output.name + "\n")
