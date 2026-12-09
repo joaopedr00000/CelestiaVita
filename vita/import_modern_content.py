@@ -84,6 +84,36 @@ for name in stars+solar+deep:
     src=modern/"data"/name; dst=root/"data"/name
     dst.write_text(normalize(src.read_text(encoding="utf-8-sig"),name),encoding="utf-8")
     remember(src,dst)
+# Compact deep-sky profile: retain the Milky Way, Messier objects and
+# prominent named galaxies; keep the major numbered asteroids and comets.
+# Record every omitted object by name for audit. Full source stays pinned.
+pruned={}
+if os.environ.get("VITA_STAR_PROFILE","compact")=="compact":
+    groups={
+        "galaxies.dsc":r"(?i)(?:^|:)(?:Milky Way|M\s*\d+|Andromeda Galaxy|Triangulum Galaxy|Large Magellanic Cloud|Small Magellanic Cloud|NGC 5128|NGC 253|NGC 2403|NGC 55)(?:$|:)",
+        "globulars.dsc":r"(?i)(?:^|:)(?:M\s*\d+|47 Tuc|Omega Cen|NGC 104|NGC 5139)(?:$|:)",
+        "openclusters.dsc":r"(?i)(?:^|:)(?:M\s*\d+|Pleiades|Hyades|NGC 869|NGC 884)(?:$|:)",
+        "asteroids.ssc":r"(?i)(?:^|:)(?:\d+\s+)?(?:Pallas|Juno|Vesta|Hygiea|Eros|Itokawa|Bennu|Ryugu|Apophis|Gaspra|Ida|Dactyl|Psyche|Davida|Europa|Sylvia)(?:$|:)",
+        "comets.ssc":r"(?i)(?:^|:)(?:\d+P\s+)?(?:Halley|Encke|Holmes|Hale-Bopp|Hyakutake|67P(?:/.*)?|Churyumov-Gerasimenko|Tempel 1|Wild 2|Shoemaker-Levy 9|NEOWISE)(?:$|:)"
+    }
+    for name,pattern in groups.items():
+        f=root/"data"/name
+        t=f.read_text()
+        # Top-level declarations start at column 0; preserve complete blocks.
+        header=r'(?m)^(?:(?:Galaxy|Globular|OpenCluster|Nebula|Modify|Replace|Add|ReferencePoint)\s+)?"([^"\n]+)"'
+        matches=list(re.finditer(header,t))
+        if not matches: raise ValueError("No catalog declarations "+name)
+        chunks=[t[:matches[0].start()]]
+        omitted=[]
+        for i,m in enumerate(matches):
+            block=t[m.start():matches[i+1].start() if i+1<len(matches) else len(t)]
+            if re.search(pattern,m.group(1)): chunks.append(block)
+            else: omitted.append(m.group(1))
+        if len(omitted)==len(matches): raise ValueError("Pruning removed every entry "+name)
+        f.write_text("".join(chunks))
+        remember(modern/"data"/name,f)
+        pruned[name]={"source":len(matches),"retained":len(matches)-len(omitted),"omitted":omitted}
+        print("Compact catalog",name,len(matches)-len(omitted),"/",len(matches))
 for name in ["stars.dat","starnames.dat","starxindex-hd.dat","starxindex-sao.dat","asterisms.dat","boundaries.dat"]:
     copy(modern/"data"/name,root/"data"/name)
 # Confirm the binary record layout against the original 1.6 reader.
@@ -209,7 +239,7 @@ def resized(src,dst,cap):
                 im.save(dst)
     remember(src,dst)
 for stem,src in chosen.items():
-    for tier,cap in [("lores",1024),("medres",2048),("hires",2048)]:
+    for tier,cap in [("lores",1024)]:
         folder=root/"textures"/tier
         # Avoid wildcard selection finding stale legacy texture with same stem.
         for old in folder.glob(src.stem+".*"):
@@ -217,6 +247,43 @@ for stem,src in chosen.items():
         resized(src,folder/src.name,cap)
         lic=src.with_name(src.name+".license")
         if lic.exists(): copy(lic,folder/lic.name)
+# Compress opaque and alpha-bearing color maps offline (DXT1/5). Leave
+# tiny UI sprites and unsupported non-POT images uncompressed. Keep source
+# files until verification succeeds, then remove the redundant copy.
+compressed_count=0
+for src in sorted((root/"textures/lores").glob("*")):
+    if src.suffix.lower() not in {".jpg",".jpeg",".png"}: continue
+    if re.search(r'(?:normal|bump|spec|height)',src.stem,re.I): continue
+    with Image.open(src) as im:
+        w,h=im.size
+        if min(w,h)<16 or w&(w-1) or h&(h-1): continue
+        alpha=("A" in im.getbands() or "transparency" in im.info)
+    out=src.with_suffix(".dds")
+    codec="dxt5" if alpha else "dxt1"
+    subprocess.run(["convert",str(src),"-define","dds:compression="+codec,"-define","dds:mipmaps=0",str(out)],check=True)
+    raw=out.read_bytes()
+    if raw[:4]!=b"DDS " or raw[84:88]!=codec.upper().encode() or struct.unpack_from("<II",raw,12)!=(h,w):
+        raise ValueError("Bad DXT header "+str(out))
+    original=files.get(str(src.relative_to(root)))
+    if original:
+        remember(modern/original["source"],out)
+        files.pop(str(src.relative_to(root)),None)
+    src.unlink()
+    compressed_count+=1
+# Prevent loading of high-resolution/virtual textures, including legacy
+# fallbacks. Remove bump/normal/specular map references from staged catalogs.
+for tier in ("medres","hires"):
+    folder=root/"textures"/tier
+    if folder.exists(): shutil.rmtree(folder)
+    folder.mkdir(parents=True)
+for f in (root/"textures").rglob("*.ctx"): f.unlink()
+for name in solar:
+    f=root/"data"/name
+    t=f.read_text()
+    t=re.sub(r'(?m)^[ \t]*(?:BumpMap|NormalMap|SpecularTexture|CloudNormalMap)\s+"[^"\n]+"[^\n]*\n','',t)
+    f.write_text(t)
+    remember(modern/"data"/name,f)
+print("Low-resolution GPU compressed textures:",compressed_count)
 for src in (modern/"textures").iterdir():
     if src.is_file() and src.suffix.lower() in exts:
         resized(src,root/"textures"/src.name,2048)
@@ -231,9 +298,9 @@ for name in ["README","COPYING","LICENSE","LICENSES"]:
     src=modern/name
     if src.is_dir(): shutil.copytree(src,credit/name,dirs_exist_ok=True)
     elif src.is_file(): shutil.copy2(src,credit/name)
-manifest={"content_commit":commit,"binary_stars":count,"source_binary_stars":source_count,"star_profile":profile,"magnitude_limit":8.0,"star_catalogs":stars,
+manifest={"content_commit":commit,"binary_stars":count,"source_binary_stars":source_count,"star_profile":profile,"magnitude_limit":8.0,"pruned_catalogs":pruned,"star_catalogs":stars,
           "solar_catalogs":solar,"deep_sky_catalogs":deep,"unit_adaptations":dict(conversions),
-          "textures":len(chosen),"files":files,
+          "textures":len(chosen),"dxt_textures":compressed_count,"files":files,
           "limitations":["compact profile omits faint unnamed stars not referenced by catalogs",
                          "legacy parser and renderer may ignore modern fields",
                          "unobserved surfaces may contain reconstructed or illustrative regions",
