@@ -15,13 +15,13 @@ for name in ("eboot.bin", "param.sfo"):
     if not (build / name).is_file() or (build / name).stat().st_size == 0:
         raise SystemExit("Required executable metadata missing: " + name)
 files = {"eboot.bin": build / "eboot.bin", "sce_sys/param.sfo": build / "param.sfo"}
-for name in ("celestia.cfg", "COPYING", "controls.txt", "README", "README.md", "AUTHORS"):
+for name in ("celestia.cfg", "COPYING", "controls.txt", "README", "README.md", "AUTHORS", "content-manifest.json"):
     p = root / name
     if p.is_file():
         files[name] = p
 for p in root.glob("*.cel"):
     files[p.name] = p
-for directory in ("data", "textures", "models", "fonts", "shaders", "extras", "extras-standard", "scripts", "locale"):
+for directory in ("data", "textures", "models", "fonts", "shaders", "extras", "extras-standard", "scripts", "locale", "content-credits"):
     for p in sorted((root / directory).rglob("*")):
         if p.is_file() and not p.is_symlink() and p.name not in ("Makefile.am", "Makefile.in", "Makefile", ".gitignore", ".gitattributes"):
             files[p.relative_to(root).as_posix()] = p
