@@ -9,6 +9,9 @@ enum Button : uint32_t {
 };
 struct Input { uint32_t buttons; float lx,ly,rx,ry; bool touching; float x,y; };
 bool start();
+bool loadingBegin();
+void loadingDraw();
+void loadingEnd();
 Input poll();
 void swap();
 void finish();
