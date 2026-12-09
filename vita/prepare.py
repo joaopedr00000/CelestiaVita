@@ -489,6 +489,57 @@ if 'Vita B06 texture diagnostics' not in s:
     }''',1)
     texture.write_text(s)
 
+# B08: native RGBA star/glare textures. Avoid legacy luminance, border
+# colors and tiny mip levels, which are suspect on the physical Vita.
+render=root/'src/celengine/render.cpp'
+s=render.read_text()
+if 'Vita RGBA glare' not in s:
+    for name,sz,expression in [
+        ('BuildGaussianDiscTexture',64,'exp(-r*r*30.8f)'),
+        ('BuildGaussianGlareTexture',128,'pow(0.66f,r*12.5f)')]:
+        a=s.index('static Texture* '+name+'(')
+        b=s.index('\n}',a)+2
+        s=s[:a]+'''static Texture* '''+name+'''(unsigned int)
+{
+    // Vita RGBA glare: explicitly initialized, black edges, no mip chain.
+    const unsigned size='''+str(sz)+''';
+    Image img(GL_RGBA,size,size);
+    for(unsigned y=0;y<size;++y)
+        for(unsigned x=0;x<size;++x)
+        {
+            const float dx=(2.0f*(x+0.5f)/size)-1.0f;
+            const float dy=(2.0f*(y+0.5f)/size)-1.0f;
+            const float r=sqrt(dx*dx+dy*dy);
+            const float edge=std::max(0.0f,std::min(1.0f,(1.0f-r)*8.0f));
+            const unsigned char v=(unsigned char)(255.0f*edge*'''+expression+''');
+            unsigned char* px=img.getPixelRow(y)+4*x;
+            px[0]=px[1]=px[2]=v;px[3]=255;
+        }
+    Texture* result=new ImageTexture(img,Texture::EdgeClamp,Texture::NoMipMaps);
+    vita::glCheckpoint("''' +name+''' RGBA");
+    vita::log("STAR_GLOW '''+name+''' RGBA8 no_mips");
+    return result;
+}'''+s[b:]
+    render.write_text(s)
+texture=root/'src/celengine/texture.cpp'
+s=texture.read_text()
+if 'Vita explicit RGBA internal format' not in s:
+    s=s.replace('case GL_BGRA_EXT:\n        return 4;', 'case GL_BGRA_EXT:\n        return GL_RGBA; // Vita explicit RGBA internal format',1)
+    s=s.replace('case GL_BGR_EXT:\n        return 3;', 'case GL_BGR_EXT:\n        return GL_RGB;',1)
+    texture.write_text(s)
+# Reset wall-clock origin on resume without advancing journeys or time.
+core=root/'src/celestia/celestiacore.h'
+s=core.read_text()
+if 'vitaResetClock' not in s:
+    assert '    void tick();' in s
+    core.write_text(s.replace('    void tick();','    void tick();\n    void vitaResetClock();',1))
+core=root/'src/celestia/celestiacore.cpp'
+s=core.read_text()
+if 'void CelestiaCore::vitaResetClock' not in s:
+    anchor='void CelestiaCore::tick()'
+    assert anchor in s
+    core.write_text(s.replace(anchor,'void CelestiaCore::vitaResetClock() { sysTime=timer->getTime(); }\n\n'+anchor,1))
+
 sources = []
 for directory, variable in [
     ('celutil','libcelutil_a_SOURCES'), ('celmath','libcelmath_a_SOURCES'),
