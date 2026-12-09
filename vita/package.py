@@ -44,7 +44,7 @@ with zipfile.ZipFile(output) as z:
         attrs=[]
         for i in range(count):
             keyoff,fmt,length,maxlen,offset=struct.unpack_from("<HHIII",sfo,20+i*16)
-            key=sfo[keys+keyoff:sfo.index(b"\\0",keys+keyoff)]
+            key=sfo[keys+keyoff:sfo.index(bytes(1),keys+keyoff)]
             if key==b"ATTRIBUTE2":
                 assert fmt==0x0404 and length==4, "ATTRIBUTE2 must be uint32"
                 attrs.append(struct.unpack_from("<I",sfo,data+offset)[0])
