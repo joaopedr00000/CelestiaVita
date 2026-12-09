@@ -34,6 +34,6 @@ target_include_directories(celestia_vita PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "
 target_compile_definitions(celestia_vita PRIVATE CELESTIA_VITA=1 CELX LUA_VER=0x050300 LUA_COMPAT_5_2 PACKAGE="celestia" VERSION="1.6.4" CONFIG_DATA_DIR="app0:" HIP_DATA_DIR="app0:" LOCALEDIR="app0:locale")
 target_compile_options(celestia_vita PRIVATE -Wno-deprecated-declarations -Wno-psabi)
 target_link_libraries(celestia_vita PRIVATE celestia_lua vitaGL vitashark SceShaccCgExt mathneon jpeg png z intl m
- SceAppMgr_stub SceAppUtil_stub SceCtrl_stub SceCommonDialog_stub SceDisplay_stub SceGxm_stub SceShaccCg_stub SceSysmodule_stub ScePower_stub SceTouch_stub SceKernelDmacmgr_stub SceLibKernel_stub)
+ SceAppMgr_stub SceAppUtil_stub SceCtrl_stub SceCommonDialog_stub SceDisplay_stub SceGxm_stub SceShaccCg_stub SceSysmodule_stub ScePower_stub SceTouch_stub SceLibKernel_stub)
 vita_create_self(eboot.bin celestia_vita UNSAFE)
 # Do not package or publish a VPK until the acceptance checklist is passed.
