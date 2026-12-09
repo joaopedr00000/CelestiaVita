@@ -38,20 +38,46 @@ def normalize(s, name):
     # Legacy parser does not understand explicit <unit> tokens.
     # Mass is retained in the original source; old runtime has no reliable
     # unit-aware mass handling, so omit those attributes rather than mislabel.
+    # Match lexical tokens, tracking nested property groups, so orbital
+    # and rotational periods never receive the same implicit unit.
+    stack=[]
+    previous=""
+    tokens=re.compile(r'#[^\n]*|"(?:\\.|[^"\\])*"|(?P<key>\b\w+)[ \t]*<(?P<unit>[^>\n]+)>[ \t]*(?P<num>[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)|[{}]|\b[A-Za-z_]\w*')
     def change(m):
-        key,unit,num=m.group(1),m.group(2),m.group(3)
+        nonlocal previous
+        token=m.group()
+        if token.startswith(('#','"')): return token
+        if token=="{":
+            stack.append(previous); return token
+        if token=="}":
+            if stack: stack.pop()
+            return token
+        if m.group("key") is None:
+            previous=token
+            return token
+        key,unit,num=m.group("key","unit","num")
         conversions[f"{key}<{unit}>"]+=1
         if key=="Mass" and unit=="kg":
             return "# modern Mass<kg> "+num+" (not consumed by 1.6 runtime)"
-        factors={("Period","min"):1/60,("PrecessionPeriod","d"):1/365.25}
+        factors={("Distance","pc"):3.2615637771674333,
+                 ("Radius","cm"):1e-5,("Radius","rS"):695700.0,
+                 ("Radius","rJ"):71492.0}
+        days={"d":1.0,"h":1/24,"min":1/1440}
+        if key=="Period" and unit in days:
+            if stack and stack[-1] in ("EllipticalOrbit","SampledOrbit","SampledTrajectory","ScriptedOrbit"):
+                return "VitaPeriodDays "+format(float(num)*days[unit],".15g")
+            if stack and stack[-1] in ("UniformRotation","PrecessingRotation"):
+                return "Period "+format(float(num)*days[unit]*24,".15g")
+            raise ValueError(f"{name}: unknown period context {stack}")
+        if key=="PrecessionPeriod" and unit in days:
+            return key+" "+format(float(num)*days[unit]/365.25,".15g")
         if (key,unit) not in factors:
             raise ValueError(f"{name}: unsupported unit {key}<{unit}>")
         return key+" "+format(float(num)*factors[key,unit],".15g")
-    # Restrict rewrites to numeric property declarations, not quotes/comments.
-    s=re.sub(r'(?m)^[ \t]*(\w+)\s*<([^>\n]+)>[ \t]*([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)',change,s)
+    s=tokens.sub(change,s)
     # Explicit unit syntax not handled above is a hard error.
     for line in s.splitlines():
-        if re.search(r'\b\w+\s*<[^>]+>',line.split("#",1)[0]):
+        if re.search(r'\b\w+\s*<[^>]+>',re.sub(r'"(?:\\.|[^"\\])*"\s*|#[^\n]*', "", line)):
             raise ValueError(f"{name}: remaining unit syntax: {line[:160]}")
     return s
 for name in stars+solar+deep:
