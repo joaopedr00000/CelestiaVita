@@ -26,7 +26,7 @@ target_include_directories(celestia_lua PUBLIC "${LUA_DIR}")
 # supports 64-bit long long on ARM. Use compiler-provided limits in both
 # translation modes, keeping the Lua integer ABI identical.
 target_compile_definitions(celestia_lua PUBLIC LUA_COMPAT_5_2 LLONG_MAX=__LONG_LONG_MAX__ "LLONG_MIN=(-__LONG_LONG_MAX__-1LL)")
-add_executable(celestia_vita main.cpp platform.cpp ${CELESTIA_SOURCES})
+add_executable(celestia_vita main.cpp platform.cpp glu_compat.cpp ${CELESTIA_SOURCES})
 include(CheckIncludeFileCXX)
 check_include_file_cxx(byteswap.h HAVE_BYTESWAP_H)
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/config.h.in" "${CMAKE_CURRENT_BINARY_DIR}/config.h")
@@ -34,6 +34,6 @@ target_include_directories(celestia_vita PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "
 target_compile_definitions(celestia_vita PRIVATE CELESTIA_VITA=1 CELX LUA_VER=0x050300 LUA_COMPAT_5_2 PACKAGE="celestia" VERSION="1.6.4" CONFIG_DATA_DIR="app0:" HIP_DATA_DIR="app0:" LOCALEDIR="app0:locale")
 target_compile_options(celestia_vita PRIVATE -Wno-deprecated-declarations -Wno-psabi)
 target_link_libraries(celestia_vita PRIVATE celestia_lua vitaGL vitashark SceShaccCgExt mathneon jpeg png z intl m
- SceAppMgr_stub SceAppUtil_stub SceCtrl_stub SceCommonDialog_stub SceDisplay_stub SceGxm_stub SceShaccCg_stub SceSysmodule_stub ScePower_stub SceTouch_stub SceLibKernel_stub)
+ SceAppMgr_stub SceAppUtil_stub SceCtrl_stub SceCommonDialog_stub SceDisplay_stub SceGxm_stub SceShaccCg_stub SceSysmodule_stub ScePower_stub SceTouch_stub SceLibKernel_stub SceKernelDmacMgr_stub taihen_stub)
 vita_create_self(eboot.bin celestia_vita UNSAFE)
 # Do not package or publish a VPK until the acceptance checklist is passed.
