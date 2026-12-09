@@ -57,11 +57,20 @@ timeout 120 "$emu" --firmware "$work/fonts.pup" > "$report/font-install.log" 2>&
 # Installation CLI may exit 0 on errors. Verify actual installed contents.
 test -n "$(find "$work" -type f -path '*/vs0/*' -print -quit)"
 test -n "$(find "$work" -type f -path '*/sa0/*' -print -quit)"
+# Enable the native regression suite only for instrumented candidates.
+lab=0
+if [[ "$(basename "$vpk")" == *0.3-test* ]]; then
+  lab=1
+  vs="$(find "$work" -type d -name vs0 -print -quit)"
+  test -n "$vs"
+  mkdir -p "$(dirname "$vs")/ux0/data/CelestiaVita"
+  touch "$(dirname "$vs")/ux0/data/CelestiaVita/lab.enable"
+fi
 # Vita3K accepts a content path for install+run. Install the exact VPK being tested.
 "$emu" --frontend sdl --backend-renderer Vulkan "$vpk" > "$report/emulator-stdout.log" 2>&1 &
 pid=$!
 log=""
-for i in $(seq 1 180); do
+for i in $(seq 1 240); do
   kill -0 "$pid" 2>/dev/null || { echo 'FAIL: emulator exited before first frame'; tail -n 70 "$report/emulator-stdout.log"; exit 1; }
   log="$(find "$work" -name port.log -print -quit)"
   if [[ -n "$log" ]] && grep -Eq 'first frame OK' "$log"; then break; fi
@@ -69,8 +78,29 @@ for i in $(seq 1 180); do
 done
 [[ -n "$log" ]] && grep -q 'first frame OK' "$log" || { echo 'FAIL: no native first-frame marker'; tail -n 70 "$report/emulator-stdout.log"; if [[ -n "$log" ]]; then cat "$log"; fi; exit 1; }
 import -window root "$report/first-frame.png"
+if [[ "$lab" == 1 ]]; then
+  for i in $(seq 1 420); do
+    kill -0 "$pid" 2>/dev/null || { cat "$log"; exit 1; }
+    if grep -q "LAB FAIL" "$log"; then cat "$log"; exit 1; fi
+    if grep -q "LAB PASS all planet journeys" "$log"; then break; fi
+    sleep 1
+  done
+  grep -q "LAB PASS all planet journeys" "$log"
+  test "$(grep -c "LAB PASS catalog" "$log")" -eq 9
+  test "$(grep -c "^LAB PASS navigation$" "$log")" -eq 9
+  grep -q "LAB PASS Moon" "$log"
+  grep -q "LAB PASS time controls" "$log"
+  import -window root "$report/last-planet.png"
+  before="$(grep -c "^HEARTBEAT" "$log" || true)"
+fi
 # Keep the exact same session alive, without treating emulator liveness alone as success.
 for i in $(seq 1 30); do kill -0 "$pid" 2>/dev/null || { echo 'FAIL: emulator exited during soak'; exit 1; }; sleep 1; done
 import -window root "$report/after-soak.png"
+if [[ "$lab" == 1 ]]; then
+  after="$(grep -c "^HEARTBEAT" "$log" || true)"
+  [[ "$after" -gt "$before" ]] || { echo "FAIL: native frame counter stalled"; exit 1; }
+  ! grep -q "LAB FAIL" "$log"
+  echo "PASS: catalog, time, nine journeys and advancing frames" | tee "$report/regression-result.txt"
+fi
 cp "$log" "$report/port.log"
-printf 'PASS: native first-frame marker and 30-second process survival\nNOT TESTED: input, navigation, visual correctness, physical Vita stability\n' | tee "$report/result.txt"
+printf 'PASS: native first-frame marker and 30-second process survival\nNOT FULLY TESTED: manual input, visual correctness, physical Vita stability\n' | tee "$report/result.txt"
