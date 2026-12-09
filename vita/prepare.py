@@ -110,6 +110,101 @@ if 'VitaPeriodDays' not in s:
     s = s.replace(anchor, 'if (!vitaPeriodDays) period = period * 365.25;', 1)
     obj.write_text(s)
 
+# Keep all Gaia records but avoid duplicate catalog indexes at peak load.
+# The binary catalog is sorted by ID by the host-side importer. Check this
+# at runtime too; older unsorted datasets still use the upstream index.
+db = root/'src/celengine/stardb.cpp'
+s = db.read_text()
+if 'Vita: sorted binary catalog' not in s:
+    s = '#include <cstdio>\nnamespace vita { void log(const char*); }\n' + s
+    anchor = 'unsigned int totalStars = nStars + nStarsInFile;'
+    assert anchor in s
+    s = s.replace(anchor, anchor + '''
+    bool vitaSorted = (nStars == 0);
+    uint32 vitaLast = 0;
+    char vitaMessage[128];
+    std::snprintf(vitaMessage, sizeof(vitaMessage), "STARDB loading %u records, Star=%u bytes", (unsigned)nStarsInFile, (unsigned)sizeof(Star));
+    vita::log(vitaMessage);
+''',1)
+    anchor = 'unsortedStars.add(star);'
+    assert anchor in s
+    s = s.replace(anchor, '''
+        if (nStars > 0 && catNo < vitaLast) vitaSorted = false;
+        vitaLast = catNo;
+        unsortedStars.add(star);
+        if ((nStars + 1) % 250000 == 0)
+        {
+            std::snprintf(vitaMessage, sizeof(vitaMessage), "STARDB loaded %u records", (unsigned)(nStars+1));
+            vita::log(vitaMessage);
+        }''',1)
+    anchor = 'binFileStarCount = unsortedStars.size();'
+    assert anchor in s
+    s = s.replace(anchor, anchor + '''
+        vita::log("STARDB records complete, preparing loading index");
+        if (vitaSorted)
+        {
+            vita::log("STARDB Vita: sorted binary catalog; no temporary pointer index");
+            return true;
+        }
+''',1)
+    anchor = '    // Next check for stars loaded from an stc file'
+    assert anchor in s
+    s = s.replace(anchor, '''
+    if (binFileCatalogNumberIndex == NULL && binFileStarCount != 0)
+    {
+        unsigned int lo = 0, hi = binFileStarCount;
+        while (lo < hi)
+        {
+            unsigned int mid = lo + (hi-lo)/2;
+            if (unsortedStars[mid].getCatalogNumber() < catalogNumber) lo = mid+1;
+            else hi = mid;
+        }
+        if (lo < binFileStarCount && unsortedStars[lo].getCatalogNumber() == catalogNumber)
+            return const_cast<Star*>(&unsortedStars[lo]);
+    }
+
+''' + anchor,1)
+    anchor = '''    buildOctree();
+    buildIndexes();
+
+    // Delete the temporary indices used only during loading
+    delete binFileCatalogNumberIndex;
+    stcFileCatalogNumberIndex.clear();'''
+    assert anchor in s
+    s = s.replace(anchor, '''    // Free loading indexes before allocating the spatial tree.
+    delete[] binFileCatalogNumberIndex;
+    binFileCatalogNumberIndex = NULL;
+    binFileStarCount = 0;
+    stcFileCatalogNumberIndex.clear();
+    vita::log("STARDB constructing octree");
+    buildOctree();
+    vita::log("STARDB constructing final index");
+    buildIndexes();
+    vita::log("STARDB final index ready");''',1)
+    anchor = '    Star* sortedStars    = new Star[nStars];'
+    assert anchor in s
+    s = s.replace(anchor, '    vita::log("STARDB octree populated; allocating sorted stars");\n' + anchor,1)
+    anchor = '    root->rebuildAndSort(octreeRoot, firstStar);'
+    assert anchor in s
+    s = s.replace(anchor,anchor+'\n    vita::log("STARDB spatial sort complete");',1)
+    s = s.replace('namesDB              (NULL),','namesDB              (NULL),\n    catalogNumberIndex   (NULL),',1)
+    db.write_text(s)
+# Release unused pointer capacity at each split and release each temporary
+# node's references as the static tree is built. Never change visibility.
+octree = root/'src/celengine/octree.h'
+s = octree.read_text()
+if 'Vita: reclaim temporary pointers' not in s:
+    anchor = '    _objects->resize(nKeptInParent);'
+    assert anchor in s
+    s = s.replace(anchor, anchor + '\n    if (_objects->capacity() > _objects->size() * 2 + 64)\n        ObjectList(*_objects).swap(*_objects); // Vita: reclaim temporary pointers',1)
+    anchor = '    unsigned int nObjects  = (unsigned int) (_sortedObjects - _firstObject);'
+    assert anchor in s
+    s = s.replace(anchor, '    delete _objects;\n    _objects = NULL;\n' + anchor,1)
+    anchor = '            _children[i]->rebuildAndSort(_staticNode->_children[i], _sortedObjects);'
+    assert anchor in s
+    s = s.replace(anchor, '        {\n'+anchor+'\n            delete _children[i];\n            _children[i] = NULL;\n        }',1)
+    octree.write_text(s)
+
 sources = []
 for directory, variable in [
     ('celutil','libcelutil_a_SOURCES'), ('celmath','libcelmath_a_SOURCES'),
