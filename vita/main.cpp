@@ -47,7 +47,8 @@ struct PlanetCase { const char* path; double radius; };
 const PlanetCase planets[] = {
     {"Sol/Mercury",2439.4},{"Sol/Venus",6051.8},{"Sol/Earth",6378.1366},
     {"Sol/Mars",3396.19},{"Sol/Jupiter",71488},{"Sol/Saturn",60268},
-    {"Sol/Uranus",25556.6},{"Sol/Neptune",24760.6},{"Sol/Pluto",1188.3}
+    {"Sol/Uranus",25556.6},{"Sol/Neptune",24760.6},{"Sol/Pluto",1188.3},
+    {"Sol/Earth/ISS",0},{"Sol/Neptune/Larissa",0}
 };
 constexpr unsigned planetCount=sizeof(planets)/sizeof(planets[0]);
 struct DSOCase {const char* name;const char* kind;bool sprites;};
@@ -76,7 +77,7 @@ bool catalogTest(Simulation& sim){
     if(!std::isfinite(t)){vita::log("LAB FAIL invalid time");return false;}
     for(const auto& p:planets){
         Selection sel=sim.findObjectFromPath(p.path);
-        if(sel.empty()||!sel.body()||std::fabs(sel.radius()-p.radius)>0.1){
+        if(sel.empty()||!sel.body()||!(sel.radius()>0)||!std::isfinite(sel.radius())||(p.radius>0&&std::fabs(sel.radius()-p.radius)>0.1)){
             snprintf(msg,sizeof(msg),"LAB FAIL catalog %s radius %.6f expected %.6f",p.path,sel.empty()?0.0:sel.radius(),p.radius);
             vita::log(msg);return false;
         }
@@ -142,7 +143,7 @@ int simulationWorker(SceSize args,void* argp){
     try{
         task->ok=task->core->initSimulation(task->config,nullptr,task->progress);
     }catch(const std::exception& e){vita::log(e.what());}
-    catch(...){vita::log("B15: simulation worker exception");}
+    catch(...){vita::log("B16: simulation worker exception");}
     task->done.store(true,std::memory_order_release);
     return 0;
 }
@@ -152,22 +153,22 @@ bool loadSimulation(CelestiaCore& core,const std::string& config,Logger& progres
     SimulationLoad* arg=&task;
     SceUID thread=sceKernelCreateThread("CelestiaCatalogLoad",simulationWorker,0x10000100,1024*1024,0,0,nullptr);
     if(thread<0){
-        vita::log("B15: worker unavailable; synchronous loading fallback");
+        vita::log("B16: worker unavailable; synchronous loading fallback");
         return core.initSimulation(&config,nullptr,&progress);
     }
     if(sceKernelStartThread(thread,sizeof(arg),&arg)<0){
         sceKernelDeleteThread(thread);
-        vita::log("B15: worker start failed; synchronous loading fallback");
+        vita::log("B16: worker start failed; synchronous loading fallback");
         return core.initSimulation(&config,nullptr,&progress);
     }
-    vita::log("B15: simulation worker started");
+    vita::log("B16: simulation worker started");
     while(!task.done.load(std::memory_order_acquire)){
         vita::loadingDraw();
         sceKernelDelayThread(16000);
     }
     sceKernelWaitThreadEnd(thread,nullptr,nullptr);
     sceKernelDeleteThread(thread);
-    vita::log("B15: simulation worker joined");
+    vita::log("B16: simulation worker joined");
     return task.ok;
 }
 void key(CelestiaCore& c, uint32_t now,uint32_t old,uint32_t button,int k) {
@@ -181,35 +182,35 @@ void command(CelestiaCore& c,uint32_t pressed,uint32_t button,char k){
 int main(){
     try {
     vita::beginLog();
-    vita::log("=== Celestia Vita B15 startup ===");
+    vita::log("=== Celestia Vita B16 startup ===");
     char heapMsg[100];
-    std::snprintf(heapMsg,sizeof(heapMsg),"B15: configured newlib heap %u MiB",_newlib_heap_size_user/(1024u*1024u));
+    std::snprintf(heapMsg,sizeof(heapMsg),"B16: configured newlib heap %u MiB",_newlib_heap_size_user/(1024u*1024u));
     vita::log(heapMsg);
     SceKernelFreeMemorySizeInfo mem{};
     mem.size=sizeof(mem);
     const int memResult=sceKernelGetFreeMemorySize(&mem);
     if(memResult>=0){
         char info[160];
-        std::snprintf(info,sizeof(info),"B15: free user=%u MiB CDRAM=%u MiB phycont=%u MiB",
+        std::snprintf(info,sizeof(info),"B16: free user=%u MiB CDRAM=%u MiB phycont=%u MiB",
             (unsigned)mem.size_user/(1024u*1024u),
             (unsigned)mem.size_cdram/(1024u*1024u),
             (unsigned)mem.size_phycont/(1024u*1024u));
         vita::log(info);
     }else{
-        vita::log("B15: system free-memory query unavailable");
+        vita::log("B16: system free-memory query unavailable");
     }
     if(chdir("app0:")!=0){vita::log("Cannot enter app0");return 1;}
     const bool cpuLab=markerExists("ux0:data/CelestiaVita/lab.cpu");
     if(!cpuLab&&!vita::start())return 1;
-    vita::log("B15: constructing core");
+    vita::log("B16: constructing core");
     ErrorLog errors; Logger progress;
     std::unique_ptr<CelestiaCore> core(new CelestiaCore());
-    vita::log("B15: core constructed");
+    vita::log("B16: core constructed");
     core->setAlerter(&errors);
     const std::string config("celestia.cfg");
-    vita::log("B15: initSimulation begin");
+    vita::log("B16: initSimulation begin");
     if(!loadSimulation(*core,config,progress,cpuLab)){if(!cpuLab)vita::loadingEnd();vita::log("Simulation init failed");return 2;}
-    vita::log("B15: initSimulation OK");
+    vita::log("B16: initSimulation OK");
     if(cpuLab){
         Simulation& sim=*core->getSimulation();
         sim.setTime(astro::TTtoTDB(astro::TAItoTT(astro::JDUTCtoTAI(2461383.5))));
@@ -232,9 +233,9 @@ int main(){
     }
     vita::loadingEnd();
     core->resize(960,544);
-    vita::log("B15: resize OK, initRenderer begin");
+    vita::log("B16: resize OK, initRenderer begin");
     if(!core->initRenderer()){vita::log("Renderer init failed");return 3;}
-    vita::log("B15: initRenderer OK");
+    vita::log("B16: initRenderer OK");
     auto* renderer=core->getRenderer();
     renderer->setRenderFlags(renderer->getRenderFlags()|Renderer::ShowAtmospheres|Renderer::ShowGalaxies|Renderer::ShowGlobulars|Renderer::ShowNebulae|Renderer::ShowOpenClusters);
     renderer->setLabelMode(renderer->getLabelMode()|Renderer::OpenClusterLabels);
@@ -242,9 +243,9 @@ int main(){
     auto* dso=core->getSimulation()->getUniverse()->getDSOCatalog();
     if(dso){char msg[120];std::snprintf(msg,sizeof(msg),"DSO_CATALOG loaded=%u milky_way=%d",dso->size(),int(dso->find("Milky Way")!=nullptr));vita::log(msg);}
     vita::updateClockZone(*core);
-    vita::log("B15: core start begin");
+    vita::log("B16: core start begin");
     core->start(vita::currentTdb());
-    vita::log("B15: core start OK");
+    vita::log("B16: core start OK");
     core->flash("START: menu | SELECT: catalog | L/R: objects",5.0);
     if(!vita::menuInit()){vita::log("FATAL: menu assets unavailable");return 9;}
     vita::NavigationUI ui(*core);
@@ -356,11 +357,11 @@ int main(){
                 sim.update(0.1);
             }
         }
-        if(first)vita::log("B15: first tick begin");
+        if(first)vita::log("B16: first tick begin");
         const uint64_t tickStart=sceKernelGetProcessTimeWide();
         core->tick();
         const uint64_t drawStart=sceKernelGetProcessTimeWide();
-        if(first)vita::log("B15: first draw begin");
+        if(first)vita::log("B16: first draw begin");
         DeepSkyObject* selectedDSO=core->getSimulation()->getSelection().deepsky();
         const bool dsoChanged=selectedDSO!=lastDrawDSO;
         if(dsoChanged&&selectedDSO)vita::log("DSO_FRAME first draw begin");
@@ -373,11 +374,11 @@ int main(){
         const uint64_t syncStart=sceKernelGetProcessTimeWide();
         if(gpuSync)glFinish();
         const uint64_t swapStart=sceKernelGetProcessTimeWide();
-        if(first)vita::log("B15: first draw OK, swap begin");
+        if(first)vita::log("B16: first draw OK, swap begin");
         vita::swap();
         const uint64_t cacheStart=sceKernelGetProcessTimeWide();
         vita::glCheckpoint("swap_complete");
-        if(first){vita::log("B15: first frame OK");first=false;
+        if(first){vita::log("B16: first frame OK");first=false;
             if(lab){if(!ui.selfTest()){vita::log("LAB FAIL menu/control self-test");return 9;}vita::swap();}
         }
         ++frames;
@@ -462,5 +463,5 @@ int main(){
     vita::finish();
     return 0;
     } catch(const std::exception& e) { vita::log(e.what()); return 4; }
-      catch(...) { vita::log("B15: unknown C++ exception"); return 5; }
+      catch(...) { vita::log("B16: unknown C++ exception"); return 5; }
 }
