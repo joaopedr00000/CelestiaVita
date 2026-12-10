@@ -1070,6 +1070,31 @@ if 'Vita safe sky indices' not in t:
         f.write_text('#include <vector>\n'+t)
     print('Vita safe sky index sites:',n)
 
+# B17: log entry into the original comet tail renderer (not proof of pixels).
+f=root/'src/celengine/render.cpp'
+t=f.read_text()
+if 'Vita B17 comet telemetry' not in t:
+    pattern=r'(void\s+Renderer::renderCometTail\s*\([^)]*\)\s*\{)'
+    t,n=re.subn(pattern,lambda m:m.group(1)+'''
+    // Vita B17 comet telemetry
+    if(vita::traceRender())vita::log("COMET_TAIL original renderer entered");
+''',t,count=1)
+    if n!=1: raise RuntimeError("Missing original comet tail renderer")
+    f.write_text(t)
+# Record actual index selection in the model draw path. The log is sampled,
+# so it does not add per-triangle I/O to the normal renderer.
+f=root/'src/celengine/rendcontext.cpp'
+t=f.read_text()
+if 'Vita B17 model telemetry' not in t:
+    anchor='                glDrawElements('
+    start=t.index('// Vita safe client model indices')
+    end=t.index('indices16.data());',start)+len('indices16.data());')
+    section=t[start:end]
+    assert anchor in section
+    section=section.replace(anchor,'                if(vita::traceRender()){char msg[96];std::snprintf(msg,sizeof(msg),"MODEL_DRAW indices=%u type=u16",(unsigned)group.nIndices);vita::log(msg);}\n'+anchor,1)
+    t=t[:start]+section+t[end:]
+    f.write_text('#include <cstdio>\nnamespace vita { bool traceRender(); void log(const char*); }\n'+t)
+
 # B14 engine HUD translation.
 f=root/'src/celutil/util.h'
 t=f.read_text()
