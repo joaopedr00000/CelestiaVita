@@ -88,7 +88,7 @@ for name in stars+solar+deep:
 # prominent named galaxies; keep the major numbered asteroids and comets.
 # Record every omitted object by name for audit. Full source stays pinned.
 pruned={}
-if os.environ.get("VITA_STAR_PROFILE","compact")=="compact":
+if os.environ.get("VITA_DEEP_PROFILE","full")=="compact":
     groups={
         "galaxies.dsc":r"(?i)(?:^|:)(?:Milky Way|M\s*\d+|Andromeda Galaxy|Triangulum Galaxy|Large Magellanic Cloud|Small Magellanic Cloud|NGC 5128|NGC 253|NGC 2403|NGC 55)(?:$|:)",
         "globulars.dsc":r"(?i)(?:^|:)(?:M\s*\d+|47 Tuc|Omega Cen|NGC 104|NGC 5139)(?:$|:)",
@@ -126,6 +126,8 @@ print("Official complete binary stellar catalog:",count,"records")
 # Keep modern measurements, all named stars, Hipparcos IDs and catalog
 # dependencies. The cutoff uses APPARENT (not absolute) magnitude from Sol.
 source_count=count
+# Preserve the complete official catalog on disk independently of the resident set.
+copy(modern/"data"/"stars.dat",root/"data"/"stars-full.dat")
 raw=p.read_bytes()
 records=memoryview(raw)[14:]
 profile=os.environ.get("VITA_STAR_PROFILE","compact")
@@ -298,7 +300,7 @@ for name in ["README","COPYING","LICENSE","LICENSES"]:
     src=modern/name
     if src.is_dir(): shutil.copytree(src,credit/name,dirs_exist_ok=True)
     elif src.is_file(): shutil.copy2(src,credit/name)
-manifest={"content_commit":commit,"binary_stars":count,"source_binary_stars":source_count,"star_profile":profile,"magnitude_limit":8.0,"pruned_catalogs":pruned,"star_catalogs":stars,
+manifest={"content_commit":commit,"binary_stars":count,"source_binary_stars":source_count,"star_profile":profile,"magnitude_limit":8.0 if profile=="compact" else None,"full_stars_on_disk":"data/stars-full.dat","pruned_catalogs":pruned,"star_catalogs":stars,
           "solar_catalogs":solar,"deep_sky_catalogs":deep,"unit_adaptations":dict(conversions),
           "textures":len(chosen),"dxt_textures":compressed_count,"files":files,
           "limitations":["compact profile omits faint unnamed stars not referenced by catalogs",
@@ -308,4 +310,6 @@ manifest={"content_commit":commit,"binary_stars":count,"source_binary_stars":sou
                          "stars.dat has CC BY-NC 3.0 IGO restrictions"]}
 (root/"content-manifest.json").write_text(json.dumps(manifest,indent=2))
 shutil.copy2(root/"content-manifest.json",report/"content-manifest.json")
+if os.environ.get("VITA_DEEP_PROFILE","full")=="full" and pruned:
+    raise ValueError("Unexpected pruned deep/solar catalogs")
 print("Modern content:",len(stars),"STC,",len(solar),"SSC,",len(deep),"DSC,",len(chosen),"texture stems; unit adaptations",dict(conversions))

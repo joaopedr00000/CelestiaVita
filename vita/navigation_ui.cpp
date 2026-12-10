@@ -4,6 +4,14 @@
 #include <celengine/observer.h>
 #include <celengine/selection.h>
 #include <celengine/render.h>
+#include <celengine/universe.h>
+#include <celengine/stardb.h>
+#include <celengine/dsodb.h>
+#include <celengine/deepskyobj.h>
+#include <celengine/solarsys.h>
+#include <celengine/body.h>
+#include <functional>
+#include <cctype>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -43,18 +51,79 @@ void NavigationUI::saveFavorite(){
     if(it!=favorites.end())favorites.erase(it);else if(favorites.size()<128)favorites.push_back(key);
     std::ofstream f(favPath);for(const auto& s:favorites)f<<s<<'\n';
 }
-std::vector<std::string> NavigationUI::objects()const{
-    switch(category){
-        case 0:return {"Sol/Mercury","Sol/Venus","Sol/Earth","Sol/Mars","Sol/Jupiter","Sol/Saturn","Sol/Uranus","Sol/Neptune"};
-        case 1:return {"Sol/Ceres","Sol/Pluto","Sol/Haumea","Sol/Makemake","Sol/Eris"};
-        case 2:return {"Sol/Earth/Moon","Sol/Mars/Phobos","Sol/Mars/Deimos","Sol/Jupiter/Io","Sol/Jupiter/Europa","Sol/Jupiter/Ganymede","Sol/Jupiter/Callisto","Sol/Saturn/Titan","Sol/Neptune/Triton","Sol/Pluto/Charon"};
-        case 3:return {"Sol","Sirius","Vega","Betelgeuse","Rigel","Polaris","Arcturus","Proxima Centauri","Alpha Centauri A","Antares"};
-        case 4:return {"51 Peg","HD 209458","TRAPPIST-1","Kepler-186","Proxima Centauri"};
-        case 5:return {"Milky Way","M31","M33","M51","M81","M87","M101"};
-        case 6:return {"M13","M22","M45","M44","Omega Centauri","47 Tuc"};
-        case 7:return {"Sol/Halley","Sol/Encke","Sol/Vesta","Sol/Pallas","Sol/Eros","Sol/Bennu"};
-        default:return favorites;
+namespace {
+std::string catalogKey(const std::string& label){
+    auto p=label.rfind(" | ");return p==std::string::npos?label:label.substr(p+3);
+}
+std::string folded(std::string s){for(auto& c:s)c=char(std::tolower(static_cast<unsigned char>(c)));return s;}
+}
+Selection NavigationUI::resolve(const std::string& label) const{
+    const std::string key=catalogKey(label);
+    auto& sim=*core.getSimulation();
+    if(category==5||category==6){
+        auto* db=sim.getUniverse()->getDSOCatalog();
+        if(db){auto* d=db->find(key);if(d)return Selection(d);}
     }
+    Selection s=sim.findObjectFromPath(key,true);
+    if(s.empty())s=sim.findObject(key,true);
+    return s;
+}
+const std::vector<std::string>& NavigationUI::objects()const{
+    if(category>=9)return favorites;
+    auto& v=catalogLists[category];
+    auto* universe=core.getSimulation()->getUniverse();
+    auto* stars=universe->getStarCatalog();
+    if(category==3){
+        // Browse every resident star in small pages, not a giant RAM list.
+        if(starPageCached==starPage)return v;
+        v.clear();starPageCached=starPage;
+        const unsigned count=stars?stars->size():0, pageSize=128;
+        const unsigned first=starPage*pageSize;
+        if(starPage>0)v.push_back("< Previous page");
+        for(unsigned i=first;i<count&&i<first+pageSize;++i){
+            Star* s=stars->getStar(i);
+            v.push_back(stars->getStarName(*s)+" | "+Selection(s).getName());
+        }
+        if(first+pageSize<count)v.push_back("> Next page");
+        return v;
+    }
+    if(catalogReady[category])return v;
+    catalogReady[category]=true;
+    if(category==5||category==6){
+        auto* db=universe->getDSOCatalog();
+        if(db)for(unsigned i=0;i<db->size();++i){
+            auto* d=db->getDSO(i);
+            const bool galaxy=std::strcmp(d->getObjTypeName(),"galaxy")==0;
+            if((category==5)==galaxy){auto n=db->getDSOName(d);if(!n.empty())v.push_back(n);}
+        }
+    }else{
+        auto* systems=universe->getSolarSystemCatalog();
+        if(systems)for(const auto& pair:*systems){
+            auto* system=pair.second;if(!system||!system->getStar())continue;
+            auto* host=system->getStar();const bool solar=host->getCatalogNumber()==0;
+            const std::string hostName=solar?"Sol":stars->getStarName(*host);
+            std::function<void(PlanetarySystem*,const std::string&)> visit;
+            visit=[&](PlanetarySystem* ps,const std::string& prefix){
+                if(!ps)return;
+                for(int i=0;i<ps->getSystemSize();++i){
+                    Body* body=ps->getBody(i);if(!body)continue;
+                    const int cls=body->getClassification();
+                    const bool planet=cls&Body::Planet, dwarf=cls&Body::DwarfPlanet;
+                    const bool moon=cls&(Body::Moon|Body::MinorMoon), small=cls&(Body::Asteroid|Body::Comet);
+                    const std::string path=prefix+"/"+body->getName();
+                    bool include=(category==0&&solar&&planet)||(category==1&&dwarf)||(category==2&&moon)||(category==4&&!solar&&planet)||(category==7&&small)||(category==8&&!planet&&!dwarf&&!moon&&!small);
+                    if(include)v.push_back(path+" | "+Selection(body).getName());
+                    visit(body->getSatellites(),path);
+                }
+            };
+            visit(system->getPlanets(),hostName);
+        }
+    }
+    std::sort(v.begin(),v.end());
+    v.erase(std::unique(v.begin(),v.end()),v.end());
+    if(category==5){auto it=std::find(v.begin(),v.end(),"Milky Way");if(it!=v.end())std::rotate(v.begin(),it,it+1);}
+    char msg[100];std::snprintf(msg,sizeof(msg),"CATALOG_UI category=%u objects=%u",category,(unsigned)v.size());log(msg);
+    return v;
 }
 std::string NavigationUI::title()const{
     switch(page){
@@ -78,7 +147,7 @@ std::string NavigationUI::title()const{
 std::vector<std::string> NavigationUI::rows()const{
     switch(page){
         case Pause:return {tr("Continue","Continuar"),tr("Search celestial objects","Procurar objeto celeste"),tr("Favorites","Favoritos"),tr("Settings","Configurações"),tr("Exit","Sair")};
-        case Catalog:return {tr("Solar System","Sistema Solar"),tr("Dwarf planets","Planetas anões"),tr("Moons","Satélites naturais"),tr("Stars","Estrelas"),tr("Exoplanet host stars","Estrelas com exoplanetas"),tr("Galaxies","Galáxias"),tr("Star clusters","Aglomerados estelares"),tr("Comets and asteroids","Cometas e asteroides"),tr("Search by name","Procurar por nome")};
+        case Catalog:return {tr("Solar System","Sistema Solar"),tr("Dwarf planets","Planetas anões"),tr("Moons","Satélites naturais"),tr("Stars","Estrelas"),tr("Exoplanets","Exoplanetas"),tr("Galaxies","Galáxias"),tr("Star clusters","Aglomerados estelares"),tr("Comets and asteroids","Cometas e asteroides"),tr("Other bodies / spacecraft","Outros astros / naves"),tr("Search by name","Procurar por nome")};
         case Objects:return objects();
         case Search:return {tr("Name: ","Nome: ")+query,tr("Character: ","Caractere: ")+alphabet[letter],tr("Add character","Adicionar caractere"),tr("Delete character","Apagar caractere"),tr("Find","Buscar")};
         case Results:return matches.empty()?std::vector<std::string>{tr("No matches","Nenhum resultado")}:matches;
@@ -92,7 +161,7 @@ std::vector<std::string> NavigationUI::rows()const{
         case Language:return {tr("System language (auto)","Idioma do sistema (auto)"),"English","Português"};
         case Advanced:return {tr("View logs","Visualizar logs"),tr("Detailed trace (restart): ","Log detalhado (reiniciar): ")+(exists(tracePath)?"ON":"OFF"),tr("GPU sync test (restart): ","Teste sincronização GPU (reiniciar): ")+(exists(syncPath)?"ON":"OFF"),tr("Multicore: automatic","Multicore: automático"),tr("CPU3: automatic when available","CPU3: automático se disponível"),tr("Restore diagnostic defaults","Restaurar diagnóstico padrão")};
         case Logs:return logLines;
-        case About:return {"Celestia Vita B09","Celestia 1.6.4 / GPL-2.0-or-later","PS Vita / 960 x 544",tr("Native astronomy simulator","Simulador astronômico nativo"),tr("Original Celestia Development Team","Equipe original Celestia"),tr("Vita port / Cangacodev","Port Vita / Cangacodev"),"github.com/joaopedr00000/CelestiaVita"};
+        case About:return {"Celestia Vita B10","Celestia 1.6.4 / GPL-2.0-or-later","PS Vita / 960 x 544",tr("Native astronomy simulator","Simulador astronômico nativo"),tr("Original Celestia Development Team","Equipe original Celestia"),tr("Vita port / Cangacodev","Port Vita / Cangacodev"),"github.com/joaopedr00000/CelestiaVita"};
         case Exit:return {tr("No","Não"),tr("Yes, exit","Sim, sair")};
         default:return {};
     }
@@ -117,22 +186,32 @@ void NavigationUI::back(){
 }
 void NavigationUI::choose(const std::string& name){
     auto& sim=*core.getSimulation();
-    Selection s=sim.findObjectFromPath(name,true);
-    if(s.empty())s=sim.findObject(name,true);
+    Selection s=resolve(name);
     if(s.empty()){core.flash(tr("Object unavailable","Astro indisponível"));log(("NAV missing "+name).c_str());return;}
     core.cancelScript();sim.setSelection(s);close();core.flash(name);log(("NAV selected "+name).c_str());
+    // Deep sky browsing should actually travel outside the object, not stop at its edge.
+    if(s.deepsky())go();
 }
 void NavigationUI::cycle(int delta){
-    auto v=objects();if(v.empty())return;
+    const auto& v=objects();if(v.empty())return;
     auto& sim=*core.getSimulation();
-    for(unsigned i=0;i<v.size();++i){Selection s=sim.findObjectFromPath(v[i],true);if(!s.empty()&&s==sim.getSelection()){objectIndex=i;break;}}
+    if(v.size()<64)for(unsigned i=0;i<v.size();++i){Selection s=resolve(v[i]);if(!s.empty()&&s==sim.getSelection()){objectIndex=i;break;}}
     for(unsigned k=0;k<v.size();++k){
         objectIndex=(objectIndex+v.size()+delta)%v.size();
-        Selection s=sim.findObjectFromPath(v[objectIndex],true);if(s.empty())s=sim.findObject(v[objectIndex],true);
+        Selection s=resolve(v[objectIndex]);
         if(!s.empty()){core.cancelScript();sim.setSelection(s);sim.centerSelection(0.5);core.flash(v[objectIndex]);return;}
     }
 }
-void NavigationUI::go(){if(core.getSimulation()->getSelection().empty())return;core.cancelScript();core.charEntered('g');}
+void NavigationUI::go(){
+    auto& sim=*core.getSimulation();Selection s=sim.getSelection();if(s.empty())return;
+    core.cancelScript();
+    if(s.deepsky()){
+        sim.follow();
+        // Observer distance argument is in light years. Use 4 radii for an overview.
+        sim.gotoSelection(5.0,s.radius()/9.4607304725808e12*4.0,Vec3f(0,1,0),ObserverFrame::ObserverLocal);
+        log("NAV deep sky overview");
+    }else core.charEntered('g');
+}
 void NavigationUI::surface(){
     auto& sim=*core.getSimulation();
     Selection s=sim.getSelection();
@@ -158,6 +237,10 @@ void NavigationUI::search(){
     if(!query.empty()){
         matches=core.getSimulation()->getObjectCompletion(query,true);
         if(matches.size()>128)matches.resize(128);
+        // Include bodies of remote planetary systems, not only current context.
+        unsigned saved=category;const std::string needle=folded(query);
+        for(unsigned c=0;c<9&&matches.size()<128;++c){if(c==3)continue;category=c;for(const auto& name:objects()){if(folded(name).find(needle)!=std::string::npos&&std::find(matches.begin(),matches.end(),name)==matches.end())matches.push_back(name);if(matches.size()>=128)break;}}
+        category=saved;
         Selection s=core.getSimulation()->findObjectFromPath(query,true);
         if(s.empty())s=core.getSimulation()->findObject(query,true);
         if(!s.empty()&&std::find(matches.begin(),matches.end(),query)==matches.end())matches.insert(matches.begin(),query);
@@ -167,11 +250,11 @@ void NavigationUI::search(){
 void NavigationUI::activate(){
     switch(page){
         case Pause:if(row==0)close();else if(row==1){catalogBack=Pause;open(Catalog);}else if(row==2)open(Favorites);else if(row==3)open(Settings);else open(Exit);break;
-        case Catalog:if(row==8){query.clear();letter=0;open(Search);}else{category=row;objectIndex=0;open(Objects);}break;
-        case Objects:{auto v=objects();if(row<v.size()){objectIndex=row;choose(v[row]);}break;}
+        case Catalog:if(row==9){query.clear();letter=0;open(Search);}else{category=row;objectIndex=0;if(category==3)starPage=0;open(Objects);}break;
+        case Objects:{const auto& v=objects();if(row<v.size()){if(category==3&&v[row]=="< Previous page"){--starPage;row=0;}else if(category==3&&v[row]=="> Next page"){++starPage;row=0;}else{objectIndex=row;choose(v[row]);}}break;}
         case Search:if(row<=2){if(query.size()<48)query+=alphabet[letter];}else if(row==3){if(!query.empty())query.pop_back();}else search();break;
         case Results:if(row<matches.size())choose(matches[row]);break;
-        case Favorites:if(row==0)saveFavorite();else if(row<=favorites.size()){category=8;objectIndex=row-1;choose(favorites[row-1]);}break;
+        case Favorites:if(row==0)saveFavorite();else if(row<=favorites.size()){category=9;objectIndex=row-1;choose(favorites[row-1]);}break;
         case Settings:{Page p[]={Navigation,Controls,Language,Advanced,About};if(row<5)open(p[row]);break;}
         case Navigation:
             if(row==0)sensitivity=sensitivity>=2?0.5f:sensitivity+0.5f;
@@ -191,7 +274,7 @@ bool NavigationUI::handle(const Input& n,const Input& o,uint64_t t,float dt){
     if(page!=None){
         if(pressed&Start){close();return true;}
         if(pressed&Circle){back();return true;}
-        auto v=rows();
+        std::vector<std::string> local;const auto& v=page==Objects?objects():(local=rows());
         if(!v.empty()){
             if(pressed&Up)row=(row+v.size()-1)%v.size();
             if(pressed&Down)row=(row+1)%v.size();
@@ -259,7 +342,7 @@ bool NavigationUI::handle(const Input& n,const Input& o,uint64_t t,float dt){
     }
     return false;
 }
-void NavigationUI::draw(){if(page!=None)menuDraw(title(),rows(),row,footer());}
+void NavigationUI::draw(){if(page==Objects)menuDraw(title(),objects(),row,footer());else if(page!=None)menuDraw(title(),rows(),row,footer());}
 bool NavigationUI::selfTest(){
     const double t=core.getSimulation()->getTime();
     const bool before=core.getSimulation()->getPauseState();

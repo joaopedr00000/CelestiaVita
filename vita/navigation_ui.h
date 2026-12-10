@@ -25,8 +25,12 @@ private:
     float touchStartX=0,touchStartY=0,tapX=0,tapY=0;
     std::string query;
     std::vector<std::string> matches,favorites,logLines;
+    mutable std::vector<std::string> catalogLists[9];
+    mutable bool catalogReady[9]={};
+    mutable unsigned starPage=0,starPageCached=~0u;
+    Selection resolve(const std::string&) const;
     std::string tr(const char*,const char*)const;
-    std::vector<std::string> objects()const;
+    const std::vector<std::string>& objects()const;
     std::vector<std::string> rows()const;
     std::string title()const;
     std::string footer()const;
