@@ -37,7 +37,7 @@ if any((art / n).exists() for n in art_names):
         files["sce_sys/" + name] = art / name
     for name,w,h in (("icon0.png",128,128),("livearea/contents/bg0.png",840,500),("livearea/contents/startup.png",280,158)):
         raw=(art/name).read_bytes()
-        assert raw[:8]==b"\\x89PNG\\r\\n\\x1a\\n" and struct.unpack_from(">II",raw,16)==(w,h) and raw[24:26]==bytes((8,3)), "Invalid Vita indexed PNG: "+name
+        assert raw[:8]==b"\x89PNG\r\n\x1a\n" and struct.unpack_from(">II",raw,16)==(w,h) and raw[24:26]==bytes((8,3)), "Invalid Vita indexed PNG: "+name
     print("LiveArea original artwork packaged")
 else:
     raise SystemExit("Required original LiveArea missing: install the four assets in vita/livearea; refusing incomplete VPK")
