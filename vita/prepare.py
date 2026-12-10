@@ -662,7 +662,7 @@ if 'Vita B11 focused DSO' not in s:
 f=root/'src/celengine/galaxy.cpp'
 s=f.read_text()
 if 'Vita B11 bounded sprites' not in s:
-    s='namespace vita { void dsoLabRecord(unsigned); }\n'.replace('\n','\\n')+s
+    s='namespace vita { void dsoLabRecord(unsigned); }\n'+s
     # Template failures must not dereference a null form when picking.
     anchor='    if (!isVisible())\n        return false;'
     assert anchor in s

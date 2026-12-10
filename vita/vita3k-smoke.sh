@@ -10,7 +10,7 @@ export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe SDL_AUDIODRIVER=dummy QT_
 pid=""
 cleanup() {
   if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi
-  find "$work" -type f \( -iname 'Vita3K.log' -o -name port.log \) -exec cp {} "$report/" \; || true
+  find "$work" -type f \( -iname 'Vita3K.log' -o -name port.log -o -name port-prev.log \) -exec cp {} "$report/" \; || true
   rm -rf "$work"
 }
 trap cleanup EXIT
