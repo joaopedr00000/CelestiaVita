@@ -269,12 +269,14 @@ void NavigationUI::choose(const std::string& name){
     // A galaxy containing the observer has no safe exterior view at this position.
     // Schedule the existing real overview journey rather than centering from inside.
     const double d=astro::microLightYearsToKilometers((sim.getObserver().getPosition()-s.getPosition(sim.getTime())).length());
-    if(s.deepsky()&&std::strcmp(s.deepsky()->getObjTypeName(),"galaxy")==0){
+    if(s.deepsky()){
         const double bound=s.deepsky()->getBoundingSphereRadius()*9460730472580.8;
-        if(std::isfinite(d)&&std::isfinite(bound)&&bound>0&&d<=bound){
-            log("NAV galaxy interior: automatic exterior overview");
+        if(std::isfinite(d)&&std::isfinite(bound)&&bound>0){
+            log(d<=bound?"NAV DSO interior: automatic exterior overview":"NAV DSO selection: automatic overview");
             go();return;
         }
+        log("NAV invalid DSO bounds");
+        return;
     }
     if(std::isfinite(d)&&d>1.05*s.radius())sim.centerSelection(0.5);
 }
