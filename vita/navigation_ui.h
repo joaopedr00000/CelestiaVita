@@ -43,6 +43,9 @@ private:
     void cycle(int);
     void zoom(float);
     void go();
+    void track();
+    void synchronizeClock();
+    bool localClock=true;
     void surface();
     void readFavorites();
     void saveFavorite();

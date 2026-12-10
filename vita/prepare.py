@@ -779,6 +779,71 @@ if 'Vita B12 joined strips' not in s:
     }''',1)
     f.write_text(s)
 
+# B13: use a star-facing arrival for explicitly requested body overviews.
+f=root/'src/celengine/observer.cpp'
+s=f.read_text()
+if 'Vita B13 illuminated arrival' not in s:
+    s='#include <cmath>\n#include "body.h"\n#include "star.h"\n'+s
+    start=s.index('void Observer::gotoSelection(const Selection& selection,\n                             double gotoTime,\n                             double distance,')
+    end=s.index('void Observer::gotoSelectionGC(',start)
+    part=s[start:end]
+    anchor='''        Vec3d v = pos - getPosition();
+        v.normalize();'''
+    assert anchor in part
+    part=part.replace(anchor,'''        // Vita B13 illuminated arrival: camera on the host-star side.
+        Vec3d v = pos - getPosition();
+        if(selection.body()){
+            PlanetarySystem* ps=selection.body()->getSystem();
+            for(unsigned depth=0;ps&&depth<64;++depth){
+                if(ps->getStar()){
+                    Vec3d light=pos-Selection(ps->getStar()).getPosition(getTime());
+                    if(light.length()>0.0&&std::isfinite(light.length()))v=light;
+                    break;
+                }
+                Body* primary=ps->getPrimaryBody();
+                if(!primary)break;
+                ps=primary->getSystem();
+            }
+        }
+        if(!(v.length()>0.0)||!std::isfinite(v.length()))v=Vec3d(0,0,1);
+        v.normalize();
+        if(upFrame==ObserverFrame::Universal&&std::abs(v.y)>0.98)
+            up=Vec3f(1,0,0);''',1)
+    s=s[:start]+part+s[end:]
+    f.write_text(s)
+# Display the console RTC offset without relying on libc's unavailable time zone database.
+f=root/'src/celestia/celestiacore.cpp'
+s=f.read_text()
+if 'Vita B13 RTC display' not in s:
+    anchor='        astro::Date d = timeZoneBias != 0?astro::TDBtoLocal(tdb):astro::TDBtoUTC(tdb);'
+    assert anchor in s
+    s=s.replace(anchor,'''        // Vita B13 RTC display: only the display changes; astronomical TDB is untouched.
+        astro::Date d=astro::TDBtoUTC(tdb);
+        if(timeZoneBias!=0){
+            d=astro::Date(double(d)+astro::secsToDays(timeZoneBias));
+            d.utc_offset=timeZoneBias;d.tzname=timeZoneName;
+        }''',1)
+    f.write_text(s)
+# Open clusters have no mesh in the original engine. Always show the actual
+# selected catalog object's label instead of pretending a missing mesh exists.
+f=root/'src/celengine/render.cpp'
+s=f.read_text()
+if 'Vita B13 focused cluster label' not in s:
+    start=s.index('void DSORenderer::process(')
+    end=s.index('void Renderer::renderDeepSkyObjects(',start)
+    part=s[start:end]
+    anchor='        if (appMagEff < labelThresholdMag)'
+    assert anchor in part
+    part=part.replace(anchor,'''        // Vita B13 focused cluster label
+        const bool openCluster=(labelMask==Renderer::OpenClusterLabels);
+        if (openCluster || appMagEff < labelThresholdMag)''',1)
+    anchor='            if (distr > 1.0f)'
+    assert anchor in part
+    part=part.replace(anchor,'            if(openCluster)distr=1.0f;\n'+anchor,1)
+    part=part.replace('brightness=max(0.3f, min(brightness, 2.0f));','brightness=max(0.5f, min(brightness, 2.0f));',1)
+    s=s[:start]+part+s[end:]
+    f.write_text(s)
+
 sources = []
 for directory, variable in [
     ('celutil','libcelutil_a_SOURCES'), ('celmath','libcelmath_a_SOURCES'),

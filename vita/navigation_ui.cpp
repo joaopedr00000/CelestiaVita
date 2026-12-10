@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "navigation_ui.h"
+#include "clock_sync.h"
 #include <celengine/simulation.h>
 #include <celengine/observer.h>
 #include <celengine/selection.h>
@@ -156,7 +157,7 @@ std::string NavigationUI::title()const{
 }
 std::vector<std::string> NavigationUI::rows()const{
     switch(page){
-        case Pause:return {tr("Continue","Continuar"),tr("Search celestial objects","Procurar objeto celeste"),tr("Favorites","Favoritos"),tr("Settings","Configurações"),tr("Exit","Sair")};
+        case Pause:return {tr("Continue","Continuar"),tr("Search celestial objects","Procurar objeto celeste"),tr("Favorites","Favoritos"),tr("Synchronize real time","Sincronizar horário real"),tr("Time speed: normal 1x","Velocidade do tempo: normal 1x"),tr("Clock: ","Relógio: ")+(localClock?tr("Local","Local"):"UTC"),tr("Settings","Configurações"),tr("Exit","Sair")};
         case Catalog:return {tr("Solar System","Sistema Solar"),tr("Dwarf planets","Planetas anões"),tr("Moons","Satélites naturais"),tr("Stars","Estrelas"),tr("Exoplanets","Exoplanetas"),tr("Galaxies","Galáxias"),tr("Star clusters","Aglomerados estelares"),tr("Comets and asteroids","Cometas e asteroides"),tr("Other bodies / spacecraft","Outros astros / naves"),tr("Search by name","Procurar por nome")};
         case Objects:return objects();
         case Search:return {tr("Name: ","Nome: ")+query,tr("Character: ","Caractere: ")+alphabet[letter],tr("Add character","Adicionar caractere"),tr("Delete character","Apagar caractere"),tr("Find","Buscar")};
@@ -171,7 +172,7 @@ std::vector<std::string> NavigationUI::rows()const{
         case Language:return {tr("System language (auto)","Idioma do sistema (auto)"),"English","Português"};
         case Advanced:return {tr("View logs","Visualizar logs"),tr("Detailed trace (restart): ","Log detalhado (reiniciar): ")+(exists(tracePath)?"ON":"OFF"),tr("GPU sync test (restart): ","Teste sincronização GPU (reiniciar): ")+(exists(syncPath)?"ON":"OFF"),tr("Multicore: automatic","Multicore: automático"),tr("CPU3: automatic when available","CPU3: automático se disponível"),tr("Restore diagnostic defaults","Restaurar diagnóstico padrão")};
         case Logs:return logLines;
-        case About:return {"Celestia Vita B12","Celestia 1.6.4 / GPL-2.0-or-later","PS Vita / 960 x 544",tr("Native astronomy simulator","Simulador astronômico nativo"),tr("Original Celestia Development Team","Equipe original Celestia"),tr("Vita port / Cangacodev","Port Vita / Cangacodev"),"github.com/joaopedr00000/CelestiaVita"};
+        case About:return {"Celestia Vita B13","Celestia 1.6.4 / GPL-2.0-or-later","PS Vita / 960 x 544",tr("Native astronomy simulator","Simulador astronômico nativo"),tr("Original Celestia Development Team","Equipe original Celestia"),tr("Vita port / Cangacodev","Port Vita / Cangacodev"),"github.com/joaopedr00000/CelestiaVita"};
         case Exit:return {tr("No","Não"),tr("Yes, exit","Sim, sair")};
         default:return {};
     }
@@ -199,8 +200,9 @@ void NavigationUI::choose(const std::string& name){
     Selection s=resolve(name);
     if(s.empty()){core.flash(tr("Object unavailable","Astro indisponível"));log(("NAV missing "+name).c_str());return;}
     core.cancelScript();sim.setSelection(s);close();core.flash(name);log(("NAV selected "+name).c_str());
-    // Selection remains separate from travel; X starts the overview explicitly.
-    // This permits isolation of render versus navigation failures.
+    // Selection remains separate from travel; center targets outside their bounding radius.
+    const double d=astro::microLightYearsToKilometers((sim.getObserver().getPosition()-s.getPosition(sim.getTime())).length());
+    if(std::isfinite(d)&&d>1.05*s.radius())sim.centerSelection(0.5);
 }
 void NavigationUI::cycle(int delta){
     const auto& v=objects();if(v.empty())return;
@@ -214,7 +216,7 @@ void NavigationUI::cycle(int delta){
 }
 void NavigationUI::go(){
     auto& sim=*core.getSimulation();Selection s=sim.getSelection();if(s.empty())return;
-    core.cancelScript();
+    core.cancelScript();sim.cancelMotion();sim.setTargetSpeed(0);sim.setTrackedObject(Selection());
     if(s.deepsky()){
         // Use the radius directly in light years from the loaded DSO.
         const double radius=s.deepsky()->getRadius();
@@ -223,7 +225,33 @@ void NavigationUI::go(){
         log("NAV deep sky overview begin");
         sim.gotoSelection(5.0,radius*4.0,Vec3f(0,1,0),ObserverFrame::ObserverLocal);
         log("NAV deep sky overview scheduled");
+    }else if(s.body()&&s.body()->getClassification()!=Body::Invisible&&s.radius()>0&&std::isfinite(s.radius())){
+        sim.follow();
+        sim.gotoSelection(5.0,5.0*s.radius()/9460730472580.8,Vec3f(0,1,0),ObserverFrame::Universal);
+        log("NAV illuminated body overview scheduled");
     }else core.charEntered('g');
+}
+void NavigationUI::track(){
+    auto& sim=*core.getSimulation();const Selection s=sim.getSelection();
+    if(s.empty())return;
+    if(sim.getTrackedObject()==s){sim.setTrackedObject(Selection());log("NAV tracking off");return;}
+    const double km=astro::microLightYearsToKilometers((sim.getObserver().getPosition()-s.getPosition(sim.getTime())).length());
+    const double radius=s.radius();
+    // DSO tracking always starts with a safe overview when inside or far away;
+    // bodies use the illuminated arrival if tracking begins at a poor distance.
+    if(radius>0&&std::isfinite(km)&&(s.deepsky()||s.body())){
+        if(s.deepsky()||km<1.05*radius||km>50*radius||s.body())go();
+    }
+    sim.setTrackedObject(s);log("NAV tracking on");
+}
+void NavigationUI::synchronizeClock(){
+    auto& sim=*core.getSimulation();const double t=currentTdb();
+    if(!std::isfinite(t)||t<2440587.5){log("CLOCK invalid RTC");core.flash(tr("Invalid system clock","Relogio do sistema invalido"));return;}
+    sim.setTime(t);savedPause=false;
+    if(page!=None)close();else sim.setPauseState(false);
+    sim.setTimeScale(1.0);updateClockZone(core,localClock);core.vitaResetClock();
+    char msg[128];std::snprintf(msg,sizeof(msg),"CLOCK sync tdb=%.9f bias=%d rate=%.1f",sim.getTime(),core.getTimeZoneBias(),sim.getTimeScale());log(msg);
+    core.flash(tr("Real time synchronized","Horario real sincronizado"));
 }
 void NavigationUI::surface(){
     auto& sim=*core.getSimulation();
@@ -261,7 +289,7 @@ void NavigationUI::search(){
 }
 void NavigationUI::activate(){
     switch(page){
-        case Pause:if(row==0)close();else if(row==1){catalogBack=Pause;open(Catalog);}else if(row==2)open(Favorites);else if(row==3)open(Settings);else open(Exit);break;
+        case Pause:if(row==0)close();else if(row==1){catalogBack=Pause;open(Catalog);}else if(row==2)open(Favorites);else if(row==3)synchronizeClock();else if(row==4){savedPause=false;close();core.getSimulation()->setTimeScale(1.0);}else if(row==5){localClock=!localClock;updateClockZone(core,localClock);}else if(row==6)open(Settings);else open(Exit);break;
         case Catalog:if(row==9){query.clear();letter=0;open(Search);}else{category=row;objectIndex=0;if(category==3)starPage=0;open(Objects);}break;
         case Objects:{const auto& v=objects();if(row<v.size()){if(category==3&&v[row]=="< Previous page"){--starPage;row=0;}else if(category==3&&v[row]=="> Next page"){++starPage;row=0;}else{objectIndex=row;choose(v[row]);}}break;}
         case Search:if(row<=2){if(query.size()<48)query+=alphabet[letter];}else if(row==3){if(!query.empty())query.pop_back();}else search();break;
@@ -326,7 +354,7 @@ bool NavigationUI::handle(const Input& n,const Input& o,uint64_t t,float dt){
     if(pressed&Triangle){triangleStart=t;triangleLong=false;}
     if((n.buttons&Triangle)&&triangleStart&&!triangleLong&&t-triangleStart>=650000){surface();triangleLong=true;}
     if(!(n.buttons&Triangle)&&(o.buttons&Triangle)){
-        if(triangleStart&&!triangleLong&&!sim.getSelection().empty())core.charEntered('t');
+        if(triangleStart&&!triangleLong&&!sim.getSelection().empty())track();
         triangleStart=0;
     }
     const float step=std::max(0.0f,std::min(dt,0.1f))*30.0f;
@@ -380,6 +408,10 @@ bool NavigationUI::selfTest(){
     if(core.getSimulation()->getActiveObserver()->getFOV()>=old)return false;
     core.getSimulation()->getActiveObserver()->setFOV(old);core.setZoomFromFOV();
     log("LAB PASS right stick zoom");
+    auto& sim=*core.getSimulation();sim.setTime(t-100.0);sim.setTimeScale(1000.0);
+    open(Pause);row=3;activate();
+    if(paused()||sim.getPauseState()||sim.getTimeScale()!=1.0||std::abs(sim.getTime()-currentTdb())>2.0/86400.0)return false;
+    log("LAB PASS real time synchronization");
     return true;
 }
 }

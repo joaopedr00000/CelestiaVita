@@ -26,6 +26,19 @@ for directory in ("data", "textures", "models", "fonts", "shaders", "extras", "e
     for p in sorted((root / directory).rglob("*")):
         if p.is_file() and not p.is_symlink() and p.name not in ("Makefile.am", "Makefile.in", "Makefile", ".gitignore", ".gitattributes"):
             files[p.relative_to(root).as_posix()] = p
+# LiveArea assets are optional until the three original user images are staged.
+art = Path(__file__).resolve().parent / "livearea"
+art_names = ("icon0.png", "livearea/contents/bg0.png", "livearea/contents/startup.png", "livearea/contents/template.xml")
+if any((art / n).exists() for n in art_names):
+    assert all((art / n).is_file() for n in art_names), "Incomplete LiveArea artwork"
+    for name in art_names:
+        files["sce_sys/" + name] = art / name
+    for name,w,h in (("icon0.png",128,128),("livearea/contents/bg0.png",840,500),("livearea/contents/startup.png",280,158)):
+        raw=(art/name).read_bytes()
+        assert raw[:8]==b"\\x89PNG\\r\\n\\x1a\\n" and struct.unpack_from(">II",raw,16)==(w,h) and raw[24:26]==bytes((8,3)), "Invalid Vita indexed PNG: "+name
+    print("LiveArea original artwork packaged")
+else:
+    print("NOTICE: original LiveArea artwork has not been staged")
 output.parent.mkdir(parents=True, exist_ok=True)
 with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED, compresslevel=6, allowZip64=False) as z:
     for name, p in sorted(files.items()):
