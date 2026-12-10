@@ -355,6 +355,16 @@ bool NavigationUI::handle(const Input& n,const Input& o,uint64_t t,float dt){
     return false;
 }
 void NavigationUI::draw(){if(page==Objects)menuDraw(title(),objects(),row,footer());else if(page!=None)menuDraw(title(),rows(),row,footer());}
+bool NavigationUI::labSelect(const char* name){
+    open(Catalog);
+    Selection expected=resolve(name);
+    if(expected.empty()){close();return false;}
+    choose(name);
+    if(core.getSimulation()->getSelection()!=expected)return false;
+    Input a{},b{};a.buttons=Cross;
+    handle(a,b,2000000,0.033f);
+    return true;
+}
 bool NavigationUI::selfTest(){
     const double t=core.getSimulation()->getTime();
     const bool before=core.getSimulation()->getPauseState();

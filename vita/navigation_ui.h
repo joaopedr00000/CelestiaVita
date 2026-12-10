@@ -13,6 +13,7 @@ public:
     bool paused()const{return page!=None;}
     bool quitting()const{return quit;}
     bool selfTest();
+    bool labSelect(const char* name);
 private:
     enum Page {None,Pause,Catalog,Objects,Search,Results,Favorites,Settings,Navigation,Controls,Language,Advanced,Logs,About,Exit};
     CelestiaCore& core;

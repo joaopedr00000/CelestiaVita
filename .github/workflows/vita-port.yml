@@ -12,7 +12,7 @@ permissions:
 jobs:
   compile:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
       - name: Fetch pinned original engine and GL declarations
@@ -61,8 +61,11 @@ jobs:
       - name: Verify packaged VPK checksum
         working-directory: work/dist
         run: sha256sum -c CelestiaVita-0.11-test.vpk.sha256
-      # Physical hardware testing replaces routine emulator testing.
-      - name: Archive VPK for physical Vita validation
+      - name: Install emulator runtime dependencies
+        run: sudo apt-get install -y xvfb xauth mesa-utils mesa-vulkan-drivers vulkan-tools libgl1-mesa-dri libegl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-xinerama0 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libasound2t64 imagemagick
+      - name: Execute exact VPK in Vita3K (CPU, normal boot, planet and deep sky regression)
+        run: xvfb-run -a -s "-screen 0 1280x800x24 +extension GLX" bash vita/vita3k-smoke.sh work/dist/CelestiaVita-0.11-test.vpk work/build-report
+      - name: Archive VPK only after Vita3K regression passes
         if: success()
         uses: actions/upload-artifact@v4
         with:
@@ -73,7 +76,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: build-diagnostics
+          name: build-and-vita3k-diagnostics
           path: work/build-report/
           if-no-files-found: warn
       # Internal hardware-test candidate only; not an official stable release.

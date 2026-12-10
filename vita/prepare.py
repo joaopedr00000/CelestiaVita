@@ -662,6 +662,7 @@ if 'Vita B11 focused DSO' not in s:
 f=root/'src/celengine/galaxy.cpp'
 s=f.read_text()
 if 'Vita B11 bounded sprites' not in s:
+    s='namespace vita { void dsoLabRecord(unsigned); }\n'.replace('\n','\\n')+s
     # Template failures must not dereference a null form when picking.
     anchor='    if (!isVisible())\n        return false;'
     assert anchor in s
@@ -691,12 +692,13 @@ if 'Vita B11 bounded sprites' not in s:
     part=part.replace(anchor,anchor+'\n            ++emitted;\n            if(++batch==64){glEnd();batch=0;}',1)
     anchor='    glEnd();\n}'
     assert anchor in part
-    part=part.replace(anchor,'    if(batch)glEnd();\n}',1)
+    part=part.replace(anchor,'    if(batch)glEnd();\n    vita::dsoLabRecord(emitted);\n}',1)
     s=s[:start]+part+s[end:]
     f.write_text(s)
 f=root/'src/celengine/globular.cpp'
 s=f.read_text()
 if 'Vita B11 bounded sprites' not in s:
+    s='namespace vita { void dsoLabRecord(unsigned); }\n'+s
     s=s.replace('    assert(centerTex[ic] != NULL);','    if(centerTex[ic] == NULL)return;',1)
     s=s.replace('    assert(globularTex != NULL);','    if(globularTex == NULL)return;',1)
     start=s.index('    int pow2 = 128;')
@@ -705,17 +707,17 @@ if 'Vita B11 bounded sprites' not in s:
     anchor='    glBegin(GL_QUADS);\n\n    for (unsigned int i = 0; i < nPoints; ++i)'
     assert anchor in part
     part=part.replace(anchor,'''    // Vita B11 bounded sprites
-    unsigned batch=0;
+    unsigned batch=0,emitted=1;
     for (unsigned int i = 0; i < nPoints && i < 2048; ++i)''',1)
     anchor='        glColor4f(col.red(), col.green(), col.blue(),'
     assert anchor in part
     part=part.replace(anchor,'        if(batch==0)glBegin(GL_QUADS);\n'+anchor,1)
     anchor='        starSize = saveSize;'
     assert anchor in part
-    part=part.replace(anchor,anchor+'\n        if(++batch==64){glEnd();batch=0;}',1)
+    part=part.replace(anchor,anchor+'\n        ++emitted;\n        if(++batch==64){glEnd();batch=0;}',1)
     anchor='    glEnd();\n}'
     assert anchor in part
-    part=part.replace(anchor,'    if(batch)glEnd();\n}',1)
+    part=part.replace(anchor,'    if(batch)glEnd();\n    vita::dsoLabRecord(emitted);\n}',1)
     s=s[:start]+part+s[end:]
     f.write_text(s)
 

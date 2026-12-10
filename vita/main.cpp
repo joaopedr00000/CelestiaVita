@@ -16,6 +16,7 @@
 #include <celengine/meshmanager.h>
 #include <GL/gl.h>
 #include <cstdio>
+#include <cstring>
 #include <psp2/kernel/sysmem.h>
 #include <psp2/kernel/threadmgr.h>
 #include <psp2/kernel/processmgr.h>
@@ -33,6 +34,10 @@
 // Reserve a dedicated CPU heap for the star/deep-sky catalog and Lua.
 extern "C" { unsigned int _newlib_heap_size_user = 160u * 1024u * 1024u; }
 
+namespace vita {
+static unsigned dsoSprites=0;
+void dsoLabRecord(unsigned n){dsoSprites+=n;}
+}
 namespace {
 // The same engine and renderer are exercised by the internal test mode.
 struct PlanetCase { const char* path; double radius; };
@@ -42,6 +47,9 @@ const PlanetCase planets[] = {
     {"Sol/Uranus",25556.6},{"Sol/Neptune",24760.6},{"Sol/Pluto",1188.3}
 };
 constexpr unsigned planetCount=sizeof(planets)/sizeof(planets[0]);
+struct DSOCase {const char* name;const char* kind;bool sprites;};
+const DSOCase deepCases[]={{"Via lactea","galaxy",true},{"M31","galaxy",true},{"M13","globular",true},{"M44","opencluster",false},{"M45","opencluster",false}};
+constexpr unsigned deepCount=sizeof(deepCases)/sizeof(deepCases[0]);
 
 bool markerExists(const char* path){
     FILE* f=std::fopen(path,"rb");
@@ -264,6 +272,8 @@ int main(){
     unsigned frames=0,labIndex=0;
     uint64_t previousInputTime=sceKernelGetProcessTimeWide();
     bool labFinished=false;
+    unsigned deepIndex=0,deepStart=0,deepReady=0;
+    bool deepDone=false,returning=false;
     DeepSkyObject* lastDrawDSO=nullptr;
     unsigned travelFrame=0,journeys=0,evicted=0;
     const bool cacheTrial=lab||markerExists("ux0:data/CelestiaVita/cache.enable");
@@ -314,6 +324,24 @@ int main(){
                 }
             }
         }
+        if(lab&&labFinished&&!deepDone){
+            Simulation& sim=*core->getSimulation();
+            if(deepStart==0){
+                if(deepIndex<deepCount){
+                    const auto& target=deepCases[deepIndex];
+                    if(!ui.labSelect(target.name)){vita::log("LAB FAIL DSO selection");return 10;}
+                    auto* d=sim.getSelection().deepsky();
+                    if(!d||std::strcmp(d->getObjTypeName(),target.kind)!=0){vita::log("LAB FAIL DSO type");return 10;}
+                    char msg[160];std::snprintf(msg,sizeof(msg),"LAB DSO begin index=%u name=%s type=%s",deepIndex,target.name,target.kind);vita::log(msg);
+                }else{
+                    if(!selectPlanet(*core,2)){vita::log("LAB FAIL return Earth");return 10;}
+                    returning=true;vita::log("LAB DSO return Earth begin");
+                }
+                deepStart=frames;deepReady=0;
+            }else if(deepReady==0){
+                sim.update(0.1);
+            }
+        }
         if(first)vita::log("B11: first tick begin");
         const uint64_t tickStart=sceKernelGetProcessTimeWide();
         core->tick();
@@ -322,6 +350,7 @@ int main(){
         DeepSkyObject* selectedDSO=core->getSimulation()->getSelection().deepsky();
         const bool dsoChanged=selectedDSO!=lastDrawDSO;
         if(dsoChanged&&selectedDSO)vita::log("DSO_FRAME first draw begin");
+        vita::dsoSprites=0;
         core->draw();
         if(dsoChanged&&selectedDSO)vita::log("DSO_FRAME first draw OK");
         lastDrawDSO=selectedDSO;
@@ -337,6 +366,28 @@ int main(){
             if(lab){if(!ui.selfTest()){vita::log("LAB FAIL menu/control self-test");return 9;}vita::swap();}
         }
         ++frames;
+        if(lab&&labFinished&&!deepDone&&deepStart){
+            Simulation& sim=*core->getSimulation();
+            if(!deepReady&&frames-deepStart>=90){
+                const Selection sel=sim.getSelection();
+                const double km=astro::microLightYearsToKilometers((sim.getObserver().getPosition()-sel.getPosition(sim.getTime())).length());
+                const double ratio=km/sel.radius();
+                if(returning){
+                    if(!sel.body()||!std::isfinite(ratio)||ratio<1||ratio>100){vita::log("LAB FAIL DSO return distance");return 10;}
+                }else if(!sel.deepsky()||!std::isfinite(ratio)||ratio<3.8||ratio>4.2||(deepCases[deepIndex].sprites&&vita::dsoSprites==0)){
+                    char msg[160];std::snprintf(msg,sizeof(msg),"LAB FAIL DSO render/navigation index=%u ratio=%.6f sprites=%u",deepIndex,ratio,vita::dsoSprites);vita::log(msg);return 10;
+                }
+                deepReady=frames;
+                char msg[160];std::snprintf(msg,sizeof(msg),"LAB DSO READY index=%u ratio=%.6f sprites=%u",deepIndex,ratio,vita::dsoSprites);vita::log(msg);
+            }
+            // Hold the arrived scene for host screenshot and sustained render validation.
+            if(deepReady&&frames-deepReady>=180){
+                if(!returning&&deepCases[deepIndex].sprites&&vita::dsoSprites==0){vita::log("LAB FAIL DSO sprites disappeared");return 10;}
+                char msg[120];std::snprintf(msg,sizeof(msg),"LAB PASS DSO index=%u sustained_frames=180 sprites=%u",deepIndex,vita::dsoSprites);vita::log(msg);
+                if(returning){deepDone=true;vita::log("LAB PASS all deep sky journeys and return Earth");}
+                else{++deepIndex;deepStart=0;deepReady=0;}
+            }
+        }
         if(cacheTrial&&frames%60==0){
             glFinish();
             unsigned n=GetGeometryManager()->evictIdle(frames,180)+GetTextureManager()->evictIdle(frames,180);
