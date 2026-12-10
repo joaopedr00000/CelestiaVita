@@ -264,9 +264,18 @@ void NavigationUI::choose(const std::string& name){
     auto& sim=*core.getSimulation();
     Selection s=resolve(name);
     if(s.empty()){core.flash(tr("Object unavailable","Astro indisponível"));log(("NAV missing "+name).c_str());return;}
+    log(("NAV selection begin "+name).c_str());
     core.cancelScript();sim.setSelection(s);sim.getUniverse()->getStarCatalog()->vitaArchiveFocus(s.star());close();core.flash(name);log(("NAV selected "+name).c_str());
-    // Selection remains separate from travel; center targets outside their bounding radius.
+    // A galaxy containing the observer has no safe exterior view at this position.
+    // Schedule the existing real overview journey rather than centering from inside.
     const double d=astro::microLightYearsToKilometers((sim.getObserver().getPosition()-s.getPosition(sim.getTime())).length());
+    if(s.deepsky()&&std::strcmp(s.deepsky()->getObjTypeName(),"galaxy")==0){
+        const double bound=s.deepsky()->getBoundingSphereRadius()*9460730472580.8;
+        if(std::isfinite(d)&&std::isfinite(bound)&&bound>0&&d<=bound){
+            log("NAV galaxy interior: automatic exterior overview");
+            go();return;
+        }
+    }
     if(std::isfinite(d)&&d>1.05*s.radius())sim.centerSelection(0.5);
 }
 void NavigationUI::cycle(int delta){
@@ -290,7 +299,9 @@ void NavigationUI::go(){
         if(!(radius>0.0)||!std::isfinite(radius)){log("NAV invalid DSO radius");return;}
         sim.follow();
         log("NAV deep sky overview begin");
-        sim.gotoSelection(5.0,radius*4.0,Vec3f(0,1,0),ObserverFrame::Universal);
+        const double bound=s.deepsky()->getBoundingSphereRadius();
+        const double overview=std::isfinite(bound)&&bound>0?std::max(radius*4.0,bound*1.25):radius*4.0;
+        sim.gotoSelection(5.0,overview,Vec3f(0,1,0),ObserverFrame::Universal);
         log("NAV deep sky overview scheduled");
     }else if(s.body()&&s.body()->getClassification()!=Body::Invisible&&s.radius()>0&&std::isfinite(s.radius())){
         sim.follow();
