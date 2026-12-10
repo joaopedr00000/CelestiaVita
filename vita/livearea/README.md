@@ -1,0 +1,1 @@
+Permanent Celestia Vita LiveArea: extract the approved CelestiaVita-LiveArea-originais.zip and commit its vita/livearea tree (not the originais folder). Do not recreate or substitute artwork. SHA256SUMS must pass. CI refuses builds without these exact assets.

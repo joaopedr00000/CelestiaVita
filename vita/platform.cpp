@@ -115,11 +115,11 @@ bool loadingBegin(){
     }
     loadingBackground=readRawTexture("app0:loading/background.raw",512,512,GL_RGB);
     loadingText=readRawTexture("app0:loading/text.raw",1024,512,GL_RGBA);
-    if(!loadingBackground||!loadingText){log("B13: loading artwork unavailable");loadingEnd();return false;}
+    if(!loadingBackground||!loadingText){log("B14: loading artwork unavailable");loadingEnd();return false;}
     loadingEpoch=sceKernelGetProcessTimeWide();
     previousDots=3;
     loadingDraw();
-    log("B13: loading screen ready");
+    log("B14: loading screen ready");
     return true;
 }
 void loadingDraw(){
@@ -151,7 +151,7 @@ void loadingDraw(){
     glDisable(GL_BLEND);
     glDisable(GL_TEXTURE_2D);
     vglSwapBuffers(GL_FALSE);
-    char msg[80];std::snprintf(msg,sizeof(msg),"B13: loading frame dots=%u language=%u",dots+1,loadingLanguage);log(msg);
+    char msg[80];std::snprintf(msg,sizeof(msg),"B14: loading frame dots=%u language=%u",dots+1,loadingLanguage);log(msg);
 }
 void loadingEnd(){
     if(loadingBackground||loadingText){
@@ -167,7 +167,7 @@ void loadingEnd(){
     glMatrixMode(GL_MODELVIEW);glLoadIdentity();
     glColor4f(1,1,1,1);
     glEnable(GL_DEPTH_TEST);
-    log("B13: loading resources released");
+    log("B14: loading resources released");
 }
 
 bool start(){
@@ -181,14 +181,14 @@ bool start(){
     }
     sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG_WIDE);
     sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT,SCE_TOUCH_SAMPLING_STATE_START);
-    log("B13: entering vitaGL init (8 MiB legacy pool)");
+    log("B14: entering vitaGL init (8 MiB legacy pool)");
     vglInitExtended(8*1024*1024,960,544,32*1024*1024,SCE_GXM_MULTISAMPLE_NONE);
-    log("B13: vitaGL init returned");
+    log("B14: vitaGL init returned");
     const bool ok=glGetString(GL_VERSION)!=nullptr;
     log(ok?"vitaGL context ready":"vitaGL context unavailable");
     if (!ok) return false;
     char buf[160];
-    snprintf(buf,sizeof(buf),"B13: vitaGL free RAM=%u VRAM=%u",
+    snprintf(buf,sizeof(buf),"B14: vitaGL free RAM=%u VRAM=%u",
              (unsigned)vglMemFree(VGL_MEM_RAM),(unsigned)vglMemFree(VGL_MEM_VRAM));
     log(buf);
     const GLenum infoKeys[]={GL_VENDOR,GL_RENDERER,GL_VERSION};

@@ -865,6 +865,152 @@ if 'Vita B13 tracking guard' not in s:
             up=std::abs(direction.y)>0.98?Vec3d(1,0,0):Vec3d(0,1,0);''',1)
     f.write_text(s)
 
+# B14 storage-backed archive; stable pointers, bounded cache, no frame-time I/O.
+f=root/'src/celengine/stardb.h'
+t=f.read_text()
+if 'vitaArchiveCount' not in t:
+    t=t.replace('#include <map>','#include <map>\n#include <memory>\n#include <cstdio>',1)
+    t=t.replace('    Star* find(uint32 catalogNumber) const;', '''    Star* find(uint32 catalogNumber) const;
+    unsigned vitaArchiveCount() const;
+    bool vitaArchiveId(unsigned row,uint32& id) const;
+    void vitaArchiveFocus(const Star* star) const;
+    bool vitaArchiveHas(uint32 id) const;''',1)
+    t=t.replace('    int nStars;', '''    mutable std::map<uint32,std::unique_ptr<Star>> vitaExtra;
+    mutable FILE* vitaArchive=nullptr;
+    mutable unsigned vitaArchiveSize=0;
+    mutable const Star* vitaFocused=nullptr;
+    bool vitaOpenArchive() const;
+    Star* vitaLoadStar(uint32 id) const;
+    int nStars;''',1)
+    f.write_text(t)
+f=root/'src/celengine/stardb.cpp'
+t=f.read_text()
+if 'Vita B14 archive' not in t:
+    t='#include <new>\n'+t
+    anchor='StarDatabase::~StarDatabase()\n{'
+    assert anchor in t
+    t=t.replace(anchor,anchor+'\n    if(vitaArchive)std::fclose(vitaArchive);',1)
+    start=t.index('Star* StarDatabase::find(uint32 catalogNumber) const')
+    end=t.index('uint32 StarDatabase::findCatalogNumberByName',start)
+    part=t[start:end]
+    assert 'return NULL;' in part
+    part=part.replace('return NULL;','return vitaLoadStar(catalogNumber);',1)
+    t=t[:start]+part+t[end:]
+    t=t[:start]+'''// Vita B14 archive
+namespace {
+struct VitaStarRecord { uint32 id; float x,y,z; int16 mag; uint16 spectral; };
+static_assert(sizeof(VitaStarRecord)==20,"star record layout");
+}
+bool StarDatabase::vitaOpenArchive() const {
+    if(vitaArchive)return true;
+    FILE* fp=std::fopen("app0:data/stars-full.dat","rb");
+    if(!fp)return false;
+    char magic[8];uint16 ver=0;uint32 count=0;
+    if(std::fread(magic,1,8,fp)!=8||std::memcmp(magic,"CELSTARS",8)||
+       std::fread(&ver,2,1,fp)!=1||ver!=0x100||std::fread(&count,4,1,fp)!=1||
+       count<100000||count>10000000||std::fseek(fp,0,SEEK_END)!=0||
+       std::ftell(fp)!=long(14+20*count)){
+        std::fclose(fp);return false;
+    }
+    vitaArchive=fp;vitaArchiveSize=count;
+    char msg[100];std::snprintf(msg,sizeof(msg),"STAR_ARCHIVE ready records=%u",count);vita::log(msg);
+    return true;
+}
+unsigned StarDatabase::vitaArchiveCount() const{return vitaOpenArchive()?vitaArchiveSize:0;}
+bool StarDatabase::vitaArchiveId(unsigned row,uint32& id) const{
+    if(!vitaOpenArchive()||row>=vitaArchiveSize)return false;
+    return std::fseek(vitaArchive,14L+20L*row,SEEK_SET)==0&&std::fread(&id,4,1,vitaArchive)==1;
+}
+bool StarDatabase::vitaArchiveHas(uint32 id) const{return vitaExtra.find(id)!=vitaExtra.end();}
+void StarDatabase::vitaArchiveFocus(const Star* star) const{
+    vitaFocused=star&&vitaArchiveHas(star->getCatalogNumber())?star:nullptr;
+}
+Star* StarDatabase::vitaLoadStar(uint32 id) const{
+    auto it=vitaExtra.find(id);if(it!=vitaExtra.end())return it->second.get();
+    if(id==Star::InvalidCatalogNumber||!vitaOpenArchive()||vitaExtra.size()>=8192)return nullptr;
+    unsigned lo=0,hi=vitaArchiveSize;
+    while(lo<hi){unsigned mid=lo+(hi-lo)/2;uint32 n=0;if(!vitaArchiveId(mid,n))return nullptr;if(n<id)lo=mid+1;else hi=mid;}
+    VitaStarRecord rec{};
+    if(lo>=vitaArchiveSize||std::fseek(vitaArchive,14L+20L*lo,SEEK_SET)!=0||
+       std::fread(&rec,sizeof(rec),1,vitaArchive)!=1||rec.id!=id)return nullptr;
+    StellarClass sc;if(!sc.unpack(rec.spectral))return nullptr;
+    StarDetails* details=StarDetails::GetStarDetails(sc);if(!details)return nullptr;
+    std::unique_ptr<Star> star(new(std::nothrow) Star);if(!star)return nullptr;
+    star->setCatalogNumber(id);star->setPosition(rec.x,rec.y,rec.z);
+    star->setAbsoluteMagnitude(float(rec.mag)/256.0f);star->setDetails(details);
+    Star* result=star.get();vitaExtra.emplace(id,std::move(star));
+    char msg[128];std::snprintf(msg,sizeof(msg),"STAR_ARCHIVE loaded id=%u cached=%u",id,(unsigned)vitaExtra.size());vita::log(msg);
+    return result;
+}
+'''+t[start:]
+    anchor='''                                      STAR_OCTREE_ROOT_SIZE);
+}'''
+    assert anchor in t
+    t=t.replace(anchor,'''                                      STAR_OCTREE_ROOT_SIZE);
+    if(vitaFocused){
+        const Point3f p=vitaFocused->getPosition();
+        bool inside=true;
+        for(int i=0;i<5;++i)
+            if(frustumPlanes[i].normal*Vec3f(p.x,p.y,p.z)-frustumPlanes[i].d<0)inside=false;
+        const float d=position.distanceTo(p);
+        const float mag=astro::absToAppMag(vitaFocused->getAbsoluteMagnitude(),std::max(d,1.0e-9f));
+        if(inside&&(mag<limitingMag||d<1.0f))starHandler.process(*vitaFocused,d,mag);
+    }
+}''',1)
+    anchor='''                                    STAR_OCTREE_ROOT_SIZE);
+}'''
+    assert anchor in t
+    t=t.replace(anchor,'''                                    STAR_OCTREE_ROOT_SIZE);
+    if(vitaFocused){
+        float d=position.distanceTo(vitaFocused->getPosition());
+        if(d<radius)starHandler.process(*vitaFocused,d,astro::absToAppMag(vitaFocused->getAbsoluteMagnitude(),std::max(d,1.0e-9f)));
+    }
+}''',1)
+    f.write_text(t)
+# B14 lightweight atmosphere and eclipse approximation; no shadow texture passes.
+f=root/'src/celengine/render.cpp'
+t=f.read_text()
+if 'Vita B14 lightweight effects' not in t:
+    t=t.replace('static const int MaxSkySlices = 180;','static const int MaxSkySlices = 96;',1)
+    t=t.replace('static const int MinSkySlices = 30;','static const int MinSkySlices = 24;',1)
+    t=t.replace('int nRings = min(1 + (int) pixSize / 5, 6);','int nRings = min(1 + (int) pixSize / 8, 4);',1)
+    t=t.replace('nRings += 12;','nRings += 6;',1)
+    anchor='''        renderObject(pos, distance, now,
+                     cameraOrientation, nearPlaneDistance, farPlaneDistance,
+                     rp, lights);'''
+    assert anchor in t
+    t=t.replace(anchor,'''        // Vita B14 lightweight effects: approximate parent eclipses in lighting.
+        if(body.getSystem()&&discSizeInPixels>=8.0f&&lights.nLights>0){
+            const Body* parent=body.getSystem()->getPrimaryBody();
+            if(parent&&parent->extant(now)&&parent->isEllipsoid()){
+                const Vec3d toParent=parent->getAstrocentricPosition(now)-body.getAstrocentricPosition(now);
+                const double pd=toParent.length();
+                for(unsigned li=0;li<lights.nLights;++li){
+                    const auto lp=lights.lights[li].position;
+                    const Vec3d toLight(lp.x,lp.y,lp.z);
+                    const double ld=toLight.length();
+                    if(pd>parent->getRadius()&&ld>pd&&toParent*toLight>0){
+                        const double cosAngle=(toParent*toLight)/(pd*ld);
+                        const double angle=acos(max(-1.0,min(1.0,cosAngle)));
+                        const double occ=asin(min(1.0,double(parent->getRadius())/pd));
+                        const double sun=max(1.0e-7,double(lights.lights[li].apparentSize));
+                        const double cover=max(0.0,min(1.0,(occ+sun-angle)/(2*sun)));
+                        const double fraction=min(1.0,occ*occ/(sun*sun));
+                        lights.lights[li].irradiance*=float(1.0-0.85*cover*fraction);
+                    }
+                }
+            }
+        }
+'''+anchor,1)
+    f.write_text(t)
+# B14 engine HUD translation.
+f=root/'src/celutil/util.h'
+t=f.read_text()
+anchor='#define _(string) gettext (string)'
+assert anchor in t
+t=t.replace(anchor,'const char* vitaTranslate(const char*);\n#define _(string) vitaTranslate (string)',1)
+f.write_text(t)
+
 sources = []
 for directory, variable in [
     ('celutil','libcelutil_a_SOURCES'), ('celmath','libcelmath_a_SOURCES'),

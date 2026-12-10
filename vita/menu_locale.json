@@ -1,0 +1,476 @@
+{
+  "Search catalog": [
+    "Buscar en catálogo",
+    "Rechercher dans le catalogue",
+    "Cerca nel catalogo",
+    "Katalog durchsuchen"
+  ],
+  "< Previous page": [
+    "< Página anterior",
+    "< Page précédente",
+    "< Pagina precedente",
+    "< Vorherige Seite"
+  ],
+  "> Next page": [
+    "> Página siguiente",
+    "> Page suivante",
+    "> Pagina successiva",
+    "> Nächste Seite"
+  ],
+  "Paused": [
+    "En pausa",
+    "En pause",
+    "In pausa",
+    "Pausiert"
+  ],
+  "Celestial objects": [
+    "Objetos celestes",
+    "Objets célestes",
+    "Oggetti celesti",
+    "Himmelsobjekte"
+  ],
+  "Select an object": [
+    "Seleccionar objeto",
+    "Choisir un objet",
+    "Seleziona oggetto",
+    "Objekt wählen"
+  ],
+  "Search by name": [
+    "Buscar por nombre",
+    "Rechercher par nom",
+    "Cerca per nome",
+    "Namenssuche"
+  ],
+  "Search results": [
+    "Resultados",
+    "Résultats",
+    "Risultati",
+    "Suchergebnisse"
+  ],
+  "Favorites": [
+    "Favoritos",
+    "Favoris",
+    "Preferiti",
+    "Favoriten"
+  ],
+  "Settings": [
+    "Ajustes",
+    "Paramètres",
+    "Impostazioni",
+    "Einstellungen"
+  ],
+  "Navigation": [
+    "Navegación",
+    "Navigation",
+    "Navigazione",
+    "Navigation"
+  ],
+  "Controls": [
+    "Controles",
+    "Commandes",
+    "Comandi",
+    "Steuerung"
+  ],
+  "Language": [
+    "Idioma",
+    "Langue",
+    "Lingua",
+    "Sprache"
+  ],
+  "Advanced diagnostics": [
+    "Diagnóstico avanzado",
+    "Diagnostic avancé",
+    "Diagnostica avanzata",
+    "Erweiterte Diagnose"
+  ],
+  "About": [
+    "Acerca de",
+    "À propos",
+    "Informazioni",
+    "Über"
+  ],
+  "Exit Celestia?": [
+    "¿Salir de Celestia?",
+    "Quitter Celestia ?",
+    "Uscire da Celestia?",
+    "Celestia beenden?"
+  ],
+  "Continue": [
+    "Continuar",
+    "Continuer",
+    "Continua",
+    "Fortsetzen"
+  ],
+  "Search celestial objects": [
+    "Buscar objetos celestes",
+    "Rechercher des objets célestes",
+    "Cerca oggetti celesti",
+    "Himmelsobjekte suchen"
+  ],
+  "Synchronize real time": [
+    "Sincronizar hora real",
+    "Synchroniser l'heure réelle",
+    "Sincronizza ora reale",
+    "Echtzeit synchronisieren"
+  ],
+  "Time speed: normal 1x": [
+    "Tiempo: normal 1x",
+    "Temps : normal 1x",
+    "Tempo: normale 1x",
+    "Zeit: normal 1x"
+  ],
+  "Clock: ": [
+    "Reloj: ",
+    "Horloge : ",
+    "Orologio: ",
+    "Uhr: "
+  ],
+  "Local": [
+    "Local",
+    "Locale",
+    "Locale",
+    "Lokal"
+  ],
+  "Exit": [
+    "Salir",
+    "Quitter",
+    "Esci",
+    "Beenden"
+  ],
+  "Solar System": [
+    "Sistema Solar",
+    "Système solaire",
+    "Sistema solare",
+    "Sonnensystem"
+  ],
+  "Dwarf planets": [
+    "Planetas enanos",
+    "Planètes naines",
+    "Pianeti nani",
+    "Zwergplaneten"
+  ],
+  "Moons": [
+    "Lunas",
+    "Lunes",
+    "Lune",
+    "Monde"
+  ],
+  "Stars": [
+    "Estrellas",
+    "Étoiles",
+    "Stelle",
+    "Sterne"
+  ],
+  "Exoplanets": [
+    "Exoplanetas",
+    "Exoplanètes",
+    "Esopianeti",
+    "Exoplaneten"
+  ],
+  "Galaxies": [
+    "Galaxias",
+    "Galaxies",
+    "Galassie",
+    "Galaxien"
+  ],
+  "Star clusters": [
+    "Cúmulos estelares",
+    "Amas stellaires",
+    "Ammassi stellari",
+    "Sternhaufen"
+  ],
+  "Comets and asteroids": [
+    "Cometas y asteroides",
+    "Comètes et astéroïdes",
+    "Comete e asteroidi",
+    "Kometen und Asteroiden"
+  ],
+  "Other bodies / spacecraft": [
+    "Otros cuerpos / naves",
+    "Autres corps / sondes",
+    "Altri corpi / sonde",
+    "Andere Körper / Sonden"
+  ],
+  "Name: ": [
+    "Nombre: ",
+    "Nom : ",
+    "Nome: ",
+    "Name: "
+  ],
+  "Character: ": [
+    "Carácter: ",
+    "Caractère : ",
+    "Carattere: ",
+    "Zeichen: "
+  ],
+  "Add character": [
+    "Añadir carácter",
+    "Ajouter caractère",
+    "Aggiungi carattere",
+    "Zeichen hinzufügen"
+  ],
+  "Delete character": [
+    "Borrar carácter",
+    "Effacer caractère",
+    "Elimina carattere",
+    "Zeichen löschen"
+  ],
+  "Search now": [
+    "Buscar",
+    "Rechercher",
+    "Cerca",
+    "Suchen"
+  ],
+  "No matches": [
+    "Sin resultados",
+    "Aucun résultat",
+    "Nessun risultato",
+    "Keine Ergebnisse"
+  ],
+  "Add/remove current object": [
+    "Añadir/quitar objeto actual",
+    "Ajouter/retirer objet actuel",
+    "Aggiungi/rimuovi oggetto",
+    "Aktuelles Objekt hinzufügen/entfernen"
+  ],
+  "Advanced settings": [
+    "Ajustes avanzados",
+    "Paramètres avancés",
+    "Impostazioni avanzate",
+    "Erweiterte Einstellungen"
+  ],
+  "Stick sensitivity: ": [
+    "Sensibilidad de mando: ",
+    "Sensibilité sticks : ",
+    "Sensibilità levette: ",
+    "Stick-Empfindlichkeit: "
+  ],
+  "Zoom sensitivity: ": [
+    "Sensibilidad zoom: ",
+    "Sensibilité zoom : ",
+    "Sensibilità zoom: ",
+    "Zoom-Empfindlichkeit: "
+  ],
+  "Touch sensitivity: ": [
+    "Sensibilidad táctil: ",
+    "Sensibilité tactile : ",
+    "Sensibilità touch: ",
+    "Touch-Empfindlichkeit: "
+  ],
+  "Invert X: ": [
+    "Invertir X: ",
+    "Inverser X : ",
+    "Inverti X: ",
+    "X umkehren: "
+  ],
+  "Invert Y: ": [
+    "Invertir Y: ",
+    "Inverser Y : ",
+    "Inverti Y: ",
+    "Y umkehren: "
+  ],
+  "Reset defaults": [
+    "Restaurar valores",
+    "Rétablir les valeurs",
+    "Ripristina valori",
+    "Standard wiederherstellen"
+  ],
+  "Left stick: orbit target": [
+    "Stick izquierdo: orbitar",
+    "Stick gauche : orbiter",
+    "Levetta sinistra: orbita",
+    "Linker Stick: umkreisen"
+  ],
+  "Right horizontal: camera": [
+    "Derecho horizontal: cámara",
+    "Droit horizontal : caméra",
+    "Destro orizzontale: camera",
+    "Rechts horizontal: Kamera"
+  ],
+  "Right up/down: zoom in/out": [
+    "Derecho arriba/abajo: zoom",
+    "Droit haut/bas : zoom",
+    "Destro su/giù: zoom",
+    "Rechts hoch/runter: Zoom"
+  ],
+  "previous / next object": [
+    "objeto anterior / siguiente",
+    "objet précédent / suivant",
+    "oggetto precedente / successivo",
+    "voriges / nächstes Objekt"
+  ],
+  "travel to object": [
+    "viajar al objeto",
+    "aller vers l'objet",
+    "vai all'oggetto",
+    "zum Objekt reisen"
+  ],
+  "cancel travel": [
+    "cancelar viaje",
+    "annuler le voyage",
+    "annulla viaggio",
+    "Reise abbrechen"
+  ],
+  "Square: center / Triangle: track": [
+    "Cuadrado: centrar / Triángulo: seguir",
+    "Carré : centrer / Triangle : suivre",
+    "Quadrato: centra / Triangolo: segui",
+    "Quadrat: zentrieren / Dreieck: folgen"
+  ],
+  "Hold Triangle: surface": [
+    "Mantén Triángulo: superficie",
+    "Maintenir Triangle : surface",
+    "Tieni Triangolo: superficie",
+    "Dreieck halten: Oberfläche"
+  ],
+  "Arrows: time + / - / reverse / normal": [
+    "Flechas: tiempo + / - / inverso / normal",
+    "Flèches : temps + / - / inverse / normal",
+    "Frecce: tempo + / - / inverso / normale",
+    "Pfeile: Zeit + / - / rückwärts / normal"
+  ],
+  "catalog": [
+    "catálogo",
+    "catalogue",
+    "catalogo",
+    "Katalog"
+  ],
+  "pause time": [
+    "pausar tiempo",
+    "arrêter le temps",
+    "ferma tempo",
+    "Zeit anhalten"
+  ],
+  "Touch: drag, pinch, double tap": [
+    "Táctil: arrastrar, pellizcar, doble toque",
+    "Tactile : glisser, pincer, double toucher",
+    "Touch: trascina, pizzica, doppio tocco",
+    "Touch: ziehen, zoomen, doppeltippen"
+  ],
+  "pause menu": [
+    "menú de pausa",
+    "menu pause",
+    "menu pausa",
+    "Pausenmenü"
+  ],
+  "System language (auto)": [
+    "Idioma del sistema (auto)",
+    "Langue système (auto)",
+    "Lingua di sistema (auto)",
+    "Systemsprache (auto)"
+  ],
+  "View logs": [
+    "Ver registros",
+    "Voir les journaux",
+    "Vedi registri",
+    "Protokolle anzeigen"
+  ],
+  "Detailed trace (restart): ": [
+    "Registro detallado (reiniciar): ",
+    "Trace détaillée (redémarrer) : ",
+    "Trace dettagliata (riavvia): ",
+    "Detailprotokoll (Neustart): "
+  ],
+  "GPU sync test (restart): ": [
+    "Prueba GPU (reiniciar): ",
+    "Test GPU (redémarrer) : ",
+    "Test GPU (riavvia): ",
+    "GPU-Test (Neustart): "
+  ],
+  "Multicore: automatic": [
+    "Multinúcleo: automático",
+    "Multicœur : automatique",
+    "Multicore: automatico",
+    "Mehrkern: automatisch"
+  ],
+  "CPU3: automatic when available": [
+    "CPU3: automático si disponible",
+    "CPU3 : automatique si disponible",
+    "CPU3: automatico se disponibile",
+    "CPU3: automatisch wenn verfügbar"
+  ],
+  "Restore diagnostic defaults": [
+    "Restaurar diagnóstico",
+    "Rétablir le diagnostic",
+    "Ripristina diagnostica",
+    "Diagnose zurücksetzen"
+  ],
+  "Native astronomy simulator": [
+    "Simulador astronómico nativo",
+    "Simulateur astronomique natif",
+    "Simulatore astronomico nativo",
+    "Nativer Astronomiesimulator"
+  ],
+  "Original Celestia Development Team": [
+    "Equipo original de Celestia",
+    "Équipe originale de Celestia",
+    "Team originale di Celestia",
+    "Originales Celestia-Team"
+  ],
+  "Vita port / Cangacodev": [
+    "Port Vita / Cangacodev",
+    "Portage Vita / Cangacodev",
+    "Port Vita / Cangacodev",
+    "Vita-Port / Cangacodev"
+  ],
+  "No": [
+    "No",
+    "Non",
+    "No",
+    "Nein"
+  ],
+  "Yes, exit": [
+    "Sí, salir",
+    "Oui, quitter",
+    "Sì, esci",
+    "Ja, beenden"
+  ],
+  "Left/Right: character   X: add   Triangle: search": [
+    "Izq/Der: letra   X: añadir   Triángulo: buscar",
+    "G/D : lettre   X : ajouter   Triangle : chercher",
+    "S/D: lettera   X: aggiungi   Triangolo: cerca",
+    "L/R: Zeichen   X: hinzufügen   Dreieck: suchen"
+  ],
+  "X Confirm    O Back    START Continue": [
+    "X Confirmar   O Volver   START Continuar",
+    "X Confirmer   O Retour   START Continuer",
+    "X Conferma   O Indietro   START Continua",
+    "X Bestätigen   O Zurück   START Weiter"
+  ],
+  "No log": [
+    "Sin registro",
+    "Aucun journal",
+    "Nessun registro",
+    "Kein Protokoll"
+  ],
+  "Object unavailable": [
+    "Objeto no disponible",
+    "Objet indisponible",
+    "Oggetto non disponibile",
+    "Objekt nicht verfügbar"
+  ],
+  "Invalid system clock": [
+    "Reloj del sistema no válido",
+    "Horloge système invalide",
+    "Orologio di sistema non valido",
+    "Ungültige Systemzeit"
+  ],
+  "Real time synchronized": [
+    "Hora real sincronizada",
+    "Heure réelle synchronisée",
+    "Ora reale sincronizzata",
+    "Echtzeit synchronisiert"
+  ],
+  "Select a solid body": [
+    "Selecciona un cuerpo sólido",
+    "Choisir un corps solide",
+    "Seleziona corpo solido",
+    "Festen Körper wählen"
+  ],
+  "No solid surface": [
+    "Sin superficie sólida",
+    "Pas de surface solide",
+    "Nessuna superficie solida",
+    "Keine feste Oberfläche"
+  ]
+}

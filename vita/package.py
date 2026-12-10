@@ -26,19 +26,21 @@ for directory in ("data", "textures", "models", "fonts", "shaders", "extras", "e
     for p in sorted((root / directory).rglob("*")):
         if p.is_file() and not p.is_symlink() and p.name not in ("Makefile.am", "Makefile.in", "Makefile", ".gitignore", ".gitattributes"):
             files[p.relative_to(root).as_posix()] = p
-# LiveArea assets are optional until the three original user images are staged.
+# Permanent user-approved LiveArea. Reject missing or altered artwork.
 art = Path(__file__).resolve().parent / "livearea"
 art_names = ("icon0.png", "livearea/contents/bg0.png", "livearea/contents/startup.png", "livearea/contents/template.xml")
 if any((art / n).exists() for n in art_names):
     assert all((art / n).is_file() for n in art_names), "Incomplete LiveArea artwork"
+    approved = {"icon0.png":"95e623a28e0375708dad7334f59a3626456c4dda04b3f457471c8950abdb2ab0","livearea/contents/template.xml":"47c8562f6a51187adaa8f9da462a0a7f0fb9324bf62ca1717ad7b33000de8dec","livearea/contents/startup.png":"342b0b9a3ce7f7abca57ff3f80bb1c061802b4a2a82f2fb69f8c07323ebdc74a","livearea/contents/bg0.png":"384442ac9764b68976c6c797784f7799762b3f4b8de4473c4f15d3a7c7e95245"}
     for name in art_names:
+        assert hashlib.sha256((art/name).read_bytes()).hexdigest()==approved[name], "LiveArea asset changed: "+name
         files["sce_sys/" + name] = art / name
     for name,w,h in (("icon0.png",128,128),("livearea/contents/bg0.png",840,500),("livearea/contents/startup.png",280,158)):
         raw=(art/name).read_bytes()
         assert raw[:8]==b"\\x89PNG\\r\\n\\x1a\\n" and struct.unpack_from(">II",raw,16)==(w,h) and raw[24:26]==bytes((8,3)), "Invalid Vita indexed PNG: "+name
     print("LiveArea original artwork packaged")
 else:
-    print("NOTICE: original LiveArea artwork has not been staged")
+    raise SystemExit("Required original LiveArea missing: install the four assets in vita/livearea; refusing incomplete VPK")
 output.parent.mkdir(parents=True, exist_ok=True)
 with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED, compresslevel=6, allowZip64=False) as z:
     for name, p in sorted(files.items()):
@@ -47,7 +49,7 @@ with zipfile.ZipFile(output) as z:
     if z.testzip() is not None:
         raise SystemExit("VPK CRC validation failed")
     assert set(z.namelist()) == set(files)
-    assert set(required + ["eboot.bin", "sce_sys/param.sfo"]).issubset(z.namelist())
+    assert set(required + ["eboot.bin", "sce_sys/param.sfo"] + ["sce_sys/"+n for n in art_names]).issubset(z.namelist())
     assert z.read("sce_sys/param.sfo")[:4] == b"\x00PSF"
     assert z.read("eboot.bin")[:4] == b"SCE\x00"
     # Inspect the final archived SFO, not just the command-line flags.

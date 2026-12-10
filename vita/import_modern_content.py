@@ -163,11 +163,27 @@ for name,prefix in [("starxindex-hd.dat","HD"),("starxindex-sao.dat","SAO")]:
         raise ValueError("Unknown cross-index layout "+name)
     required_ids.update(internal for external,internal in struct.iter_unpack("<II",x[10:]) if external in wanted)
 kept=[]
+full_index=[]
 for i,(ident,x,y,z,absolute,spectral) in enumerate(struct.iter_unpack("<IfffhH",records)):
+    full_index.append((ident,i))
     distance=math.sqrt(x*x+y*y+z*z)
     apparent=absolute/256.0+5*math.log10(max(distance,1e-9)/32.61563777167433)
     if profile=="full" or ident<=120404 or ident in required_ids or apparent<=8.0:
         kept.append((ident,i))
+full_index.sort()
+assert len(full_index)==source_count and all(full_index[i-1][0]<full_index[i][0] for i in range(1,len(full_index))), "Duplicate stellar identifier"
+archive=root/"data/stars-full.dat"
+with archive.open("wb") as f:
+    f.write(struct.pack("<8sHI",magic,version,source_count))
+    for _,i in full_index: f.write(records[i*20:(i+1)*20])
+assert archive.stat().st_size==14+20*source_count
+remember(modern/"data/stars.dat",archive)
+resident_ids={n for n,_ in kept}
+for ident,_ in full_index:
+    if ident not in resident_ids:
+        (root/"data/archive-test-id.txt").write_text(str(ident)+"\n")
+        break
+del full_index,resident_ids
 kept.sort()
 count=len(kept)
 if count<90000 or count>source_count: raise ValueError("Unexpected selected star count")
@@ -303,7 +319,7 @@ for name in ["README","COPYING","LICENSE","LICENSES"]:
 manifest={"content_commit":commit,"binary_stars":count,"source_binary_stars":source_count,"star_profile":profile,"magnitude_limit":8.0 if profile=="compact" else None,"full_stars_on_disk":"data/stars-full.dat","pruned_catalogs":pruned,"star_catalogs":stars,
           "solar_catalogs":solar,"deep_sky_catalogs":deep,"unit_adaptations":dict(conversions),
           "textures":len(chosen),"dxt_textures":compressed_count,"files":files,
-          "limitations":["compact profile omits faint unnamed stars not referenced by catalogs",
+          "limitations":["compact resident profile; full archive accessible on demand",
                          "legacy parser and renderer may ignore modern fields",
                          "unobserved surfaces may contain reconstructed or illustrative regions",
                          "no claim of full compatibility or physical Vita stability",
