@@ -330,12 +330,12 @@ int main(){
             if(deepStart==0){
                 if(deepIndex<deepCount){
                     const auto& target=deepCases[deepIndex];
-                    if(!ui.labSelect(target.name)){vita::log("LAB FAIL DSO selection");return 10;}
+                    if(!ui.labSelect(target.name,deepIndex==0||deepIndex==2)){vita::log("LAB FAIL DSO selection");return 10;}
                     auto* d=sim.getSelection().deepsky();
                     if(!d||std::strcmp(d->getObjTypeName(),target.kind)!=0){vita::log("LAB FAIL DSO type");return 10;}
                     char msg[160];std::snprintf(msg,sizeof(msg),"LAB DSO begin index=%u name=%s type=%s",deepIndex,target.name,target.kind);vita::log(msg);
                 }else{
-                    if(!selectPlanet(*core,2)){vita::log("LAB FAIL return Earth");return 10;}
+                    if(!ui.labSelect("Sol/Earth",true)){vita::log("LAB FAIL return Earth");return 10;}
                     returning=true;vita::log("LAB DSO return Earth begin");
                 }
                 deepStart=frames;deepReady=0;
@@ -374,7 +374,14 @@ int main(){
                 const double km=astro::microLightYearsToKilometers((sim.getObserver().getPosition()-sel.getPosition(sim.getTime())).length());
                 const double ratio=km/sel.radius();
                 if(returning){
-                    if(!sel.body()||!std::isfinite(ratio)||ratio<1||ratio>100){vita::log("LAB FAIL DSO return distance");return 10;}
+                    if(!sel.body()||!std::isfinite(ratio)||ratio<4.8||ratio>5.2){vita::log("LAB FAIL DSO return distance");return 10;}
+                    Selection sun=sim.findObjectFromPath("Sol");
+                    if(sun.empty()){vita::log("LAB FAIL illuminated return star");return 10;}
+                    Vec3d light=sun.getPosition(sim.getTime())-sel.getPosition(sim.getTime());
+                    Vec3d view=sim.getObserver().getPosition()-sel.getPosition(sim.getTime());
+                    const double phase=(light*view)/(light.length()*view.length());
+                    if(!std::isfinite(phase)||phase<0.95||sim.getTrackedObject()!=sel){vita::log("LAB FAIL illuminated tracking");return 10;}
+                    char phaseMsg[100];std::snprintf(phaseMsg,sizeof(phaseMsg),"LAB PASS illuminated tracking cos_phase=%.6f",phase);vita::log(phaseMsg);
                 }else if(!sel.deepsky()||!std::isfinite(ratio)||ratio<3.8||ratio>4.2||(deepCases[deepIndex].sprites&&vita::dsoSprites==0)){
                     char msg[160];std::snprintf(msg,sizeof(msg),"LAB FAIL DSO render/navigation index=%u ratio=%.6f sprites=%u",deepIndex,ratio,vita::dsoSprites);vita::log(msg);return 10;
                 }

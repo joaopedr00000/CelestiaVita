@@ -844,6 +844,27 @@ if 'Vita B13 focused cluster label' not in s:
     s=s[:start]+part+s[end:]
     f.write_text(s)
 
+# Do not force a tracking lookAt during travel or when the direction is singular.
+f=root/'src/celengine/observer.cpp'
+s=f.read_text()
+if 'Vita B13 tracking guard' not in s:
+    anchor='''    if (!trackObject.empty())
+    {
+        Vec3d up = Vec3d(0, 1, 0) * getOrientation().toMatrix3();
+        Vec3d viewDir = trackObject.getPosition(getTime()) - getPosition();'''
+    assert anchor in s
+    s=s.replace(anchor,'''    // Vita B13 tracking guard
+    if (!trackObject.empty() && observerMode != Travelling)
+    {
+        Vec3d up = Vec3d(0, 1, 0) * getOrientation().toMatrix3();
+        Vec3d viewDir = trackObject.getPosition(getTime()) - getPosition();
+        const double len=viewDir.length();
+        if(!(len>0.0)||!std::isfinite(len))return;
+        const Vec3d direction=viewDir*(1.0/len);
+        if(std::abs(direction*up)>0.98)
+            up=std::abs(direction.y)>0.98?Vec3d(1,0,0):Vec3d(0,1,0);''',1)
+    f.write_text(s)
+
 sources = []
 for directory, variable in [
     ('celutil','libcelutil_a_SOURCES'), ('celmath','libcelmath_a_SOURCES'),

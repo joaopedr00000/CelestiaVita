@@ -223,7 +223,7 @@ void NavigationUI::go(){
         if(!(radius>0.0)||!std::isfinite(radius)){log("NAV invalid DSO radius");return;}
         sim.follow();
         log("NAV deep sky overview begin");
-        sim.gotoSelection(5.0,radius*4.0,Vec3f(0,1,0),ObserverFrame::ObserverLocal);
+        sim.gotoSelection(5.0,radius*4.0,Vec3f(0,1,0),ObserverFrame::Universal);
         log("NAV deep sky overview scheduled");
     }else if(s.body()&&s.body()->getClassification()!=Body::Invisible&&s.radius()>0&&std::isfinite(s.radius())){
         sim.follow();
@@ -237,11 +237,9 @@ void NavigationUI::track(){
     if(sim.getTrackedObject()==s){sim.setTrackedObject(Selection());log("NAV tracking off");return;}
     const double km=astro::microLightYearsToKilometers((sim.getObserver().getPosition()-s.getPosition(sim.getTime())).length());
     const double radius=s.radius();
-    // DSO tracking always starts with a safe overview when inside or far away;
-    // bodies use the illuminated arrival if tracking begins at a poor distance.
-    if(radius>0&&std::isfinite(km)&&(s.deepsky()||s.body())){
-        if(s.deepsky()||km<1.05*radius||km>50*radius||s.body())go();
-    }
+    // Focus deep-sky objects and bodies at a safe, useful viewing distance.
+    // The engine will resume tracking after the trip, avoiding a singular camera at transit.
+    if(radius>0&&std::isfinite(km)&&(s.deepsky()||s.body()))go();
     sim.setTrackedObject(s);log("NAV tracking on");
 }
 void NavigationUI::synchronizeClock(){
@@ -383,14 +381,15 @@ bool NavigationUI::handle(const Input& n,const Input& o,uint64_t t,float dt){
     return false;
 }
 void NavigationUI::draw(){if(page==Objects)menuDraw(title(),objects(),row,footer());else if(page!=None)menuDraw(title(),rows(),row,footer());}
-bool NavigationUI::labSelect(const char* name){
+bool NavigationUI::labSelect(const char* name,bool follow){
     open(Catalog);
     Selection expected=resolve(name);
     if(expected.empty()){close();return false;}
     choose(name);
     if(core.getSimulation()->getSelection()!=expected)return false;
-    Input a{},b{};a.buttons=Cross;
+    Input a{},b{};a.buttons=follow?Triangle:Cross;
     handle(a,b,2000000,0.033f);
+    if(follow){handle(b,a,2100000,0.033f);if(core.getSimulation()->getTrackedObject()!=expected)return false;}
     return true;
 }
 bool NavigationUI::selfTest(){

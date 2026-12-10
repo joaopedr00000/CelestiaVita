@@ -278,6 +278,7 @@ if [[ "$lab" == 1 ]]; then
     grep -q '^NAV selected Via lactea' "$log"
     if [[ "$(basename "$vpk")" == *0.1[3-9]-test* ]]; then
       grep -q "^LAB PASS real time synchronization" "$log"
+      grep -q "^LAB PASS illuminated tracking" "$log"
     fi
     if [[ "$(basename "$vpk")" == *0.1[2-9]-test* ]]; then
       awk '/^SPHERE_BATCH / {for(i=1;i<=NF;i++){split($i,a,"=");if(a[1]=="old_draws")old+=a[2];if(a[1]=="actual_draws")actual+=a[2]}} END{exit !(actual>0 && actual<old)}' "$log"
