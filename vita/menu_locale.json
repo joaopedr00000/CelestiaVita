@@ -65,11 +65,29 @@
     "Navigazione",
     "Navigation"
   ],
-  "Controls": [
-    "Controles",
-    "Commandes",
-    "Comandi",
-    "Steuerung"
+  "Button guide": [
+    "Guía de botones",
+    "Guide des boutons",
+    "Guida ai pulsanti",
+    "Tastenübersicht"
+  ],
+  "Customize controls": [
+    "Personalizar controles",
+    "Personnaliser les commandes",
+    "Personalizza comandi",
+    "Steuerung anpassen"
+  ],
+  "Press a new button": [
+    "Pulsa un nuevo botón",
+    "Appuyez sur un bouton",
+    "Premi un nuovo pulsante",
+    "Neue Taste drücken"
+  ],
+  "Restore original controls": [
+    "Restaurar controles originales",
+    "Rétablir les commandes d’origine",
+    "Ripristina comandi originali",
+    "Originalsteuerung wiederherstellen"
   ],
   "Language": [
     "Idioma",
@@ -233,6 +251,12 @@
     "Aggiungi/rimuovi oggetto",
     "Aktuelles Objekt hinzufügen/entfernen"
   ],
+  "Controls": [
+    "Controles",
+    "Commandes",
+    "Comandi",
+    "Steuerung"
+  ],
   "Advanced settings": [
     "Ajustes avanzados",
     "Paramètres avancés",
@@ -281,17 +305,11 @@
     "Levetta sinistra: orbita",
     "Linker Stick: umkreisen"
   ],
-  "Right horizontal: camera": [
-    "Derecho horizontal: cámara",
-    "Droit horizontal : caméra",
-    "Destro orizzontale: camera",
-    "Rechts horizontal: Kamera"
-  ],
-  "Right up/down: zoom in/out": [
-    "Derecho arriba/abajo: zoom",
-    "Droit haut/bas : zoom",
-    "Destro su/giù: zoom",
-    "Rechts hoch/runter: Zoom"
+  "Right stick: camera / zoom": [
+    "Stick derecho: cámara / zoom",
+    "Stick droit : caméra / zoom",
+    "Stick destro: camera / zoom",
+    "Rechter Stick: Kamera / Zoom"
   ],
   "previous / next object": [
     "objeto anterior / siguiente",
@@ -299,11 +317,11 @@
     "oggetto precedente / successivo",
     "voriges / nächstes Objekt"
   ],
-  "travel to object": [
-    "viajar al objeto",
-    "aller vers l'objet",
-    "vai all'oggetto",
-    "zum Objekt reisen"
+  "travel": [
+    "viajar",
+    "voyager",
+    "viaggia",
+    "reisen"
   ],
   "cancel travel": [
     "cancelar viaje",
@@ -311,23 +329,29 @@
     "annulla viaggio",
     "Reise abbrechen"
   ],
-  "Square: center / Triangle: track": [
-    "Cuadrado: centrar / Triángulo: seguir",
-    "Carré : centrer / Triangle : suivre",
-    "Quadrato: centra / Triangolo: segui",
-    "Quadrat: zentrieren / Dreieck: folgen"
+  "center": [
+    "centrar",
+    "centrer",
+    "centra",
+    "zentrieren"
   ],
-  "Hold Triangle: surface": [
-    "Mantén Triángulo: superficie",
-    "Maintenir Triangle : surface",
-    "Tieni Triangolo: superficie",
-    "Dreieck halten: Oberfläche"
+  "track / hold: surface": [
+    "seguir / mantener: superficie",
+    "suivre / maintenir : surface",
+    "segui / tieni: superficie",
+    "verfolgen / halten: Oberfläche"
   ],
-  "Arrows: time + / - / reverse / normal": [
-    "Flechas: tiempo + / - / inverso / normal",
-    "Flèches : temps + / - / inverse / normal",
-    "Frecce: tempo + / - / inverso / normale",
-    "Pfeile: Zeit + / - / rückwärts / normal"
+  "time + / -": [
+    "tiempo + / -",
+    "temps + / -",
+    "tempo + / -",
+    "Zeit + / -"
+  ],
+  "reverse / normal": [
+    "inverso / normal",
+    "inverse / normal",
+    "inverso / normale",
+    "rückwärts / normal"
   ],
   "catalog": [
     "catálogo",
@@ -352,6 +376,102 @@
     "menu pause",
     "menu pausa",
     "Pausenmenü"
+  ],
+  "Time faster": [
+    "Acelerar tiempo",
+    "Accélérer le temps",
+    "Accelera tempo",
+    "Zeit beschleunigen"
+  ],
+  "Time slower": [
+    "Ralentizar tiempo",
+    "Ralentir le temps",
+    "Rallenta tempo",
+    "Zeit verlangsamen"
+  ],
+  "Reverse time": [
+    "Invertir tiempo",
+    "Inverser le temps",
+    "Inverti tempo",
+    "Zeit umkehren"
+  ],
+  "Normal time": [
+    "Tiempo normal",
+    "Temps normal",
+    "Tempo normale",
+    "Normale Zeit"
+  ],
+  "Travel": [
+    "Viajar",
+    "Voyager",
+    "Viaggia",
+    "Reisen"
+  ],
+  "Cancel travel": [
+    "Cancelar viaje",
+    "Annuler le voyage",
+    "Annulla viaggio",
+    "Reise abbrechen"
+  ],
+  "Center": [
+    "Centrar",
+    "Centrer",
+    "Centra",
+    "Zentrieren"
+  ],
+  "Track / hold surface": [
+    "Seguir / mantener: superficie",
+    "Suivre / maintenir : surface",
+    "Segui / tieni: superficie",
+    "Verfolgen / halten: Oberfläche"
+  ],
+  "Previous object": [
+    "Objeto anterior",
+    "Objet précédent",
+    "Oggetto precedente",
+    "Vorheriges Objekt"
+  ],
+  "Next object": [
+    "Objeto siguiente",
+    "Objet suivant",
+    "Oggetto successivo",
+    "Nächstes Objekt"
+  ],
+  "Catalog": [
+    "Catálogo",
+    "Catalogue",
+    "Catalogo",
+    "Katalog"
+  ],
+  "Current: ": [
+    "Actual: ",
+    "Actuel : ",
+    "Attuale: ",
+    "Aktuell: "
+  ],
+  "Conflicting buttons will swap": [
+    "Los botones en conflicto se intercambian",
+    "Les boutons en conflit sont permutés",
+    "I pulsanti in conflitto vengono scambiati",
+    "Tasten bei Konflikt tauschen"
+  ],
+  "START: cancel": [
+    "START: cancelar",
+    "START : annuler",
+    "START: annulla",
+    "START: abbrechen"
+  ],
+  "No": [
+    "No",
+    "Non",
+    "No",
+    "Nein"
+  ],
+  "Yes, restore": [
+    "Sí, restaurar",
+    "Oui, rétablir",
+    "Sì, ripristina",
+    "Ja, wiederherstellen"
   ],
   "System language (auto)": [
     "Idioma del sistema (auto)",
@@ -412,12 +532,6 @@
     "Portage Vita / Cangacodev",
     "Port Vita / Cangacodev",
     "Vita-Port / Cangacodev"
-  ],
-  "No": [
-    "No",
-    "Non",
-    "No",
-    "Nein"
   ],
   "Yes, exit": [
     "Sí, salir",
