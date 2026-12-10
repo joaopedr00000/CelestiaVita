@@ -22,6 +22,9 @@
 #include <fstream>
 #include <sstream>
 #include <unistd.h>
+#include <psp2/ime_dialog.h>
+#include <psp2/common_dialog.h>
+#include <celengine/starname.h>
 namespace vita {
 namespace {
 const char* prefPath="ux0:data/CelestiaVita/navigation.cfg";
@@ -29,6 +32,8 @@ const char* favPath="ux0:data/CelestiaVita/favorites.txt";
 const char* tracePath="ux0:data/CelestiaVita/trace.enable";
 const char* syncPath="ux0:data/CelestiaVita/gpu-sync.enable";
 const char alphabet[]="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -/#";
+const uint32_t originalBindings[11]={Up,Down,Left,Right,Cross,Circle,Square,Triangle,L,R,Select};
+const char* buttonNames[11]={"UP","DOWN","LEFT","RIGHT","X","O","SQUARE","TRIANGLE","L","R","SELECT"};
 bool exists(const char* p){FILE* f=std::fopen(p,"rb");if(!f)return false;std::fclose(f);return true;}
 void toggle(const char* p){if(exists(p))unlink(p);else{FILE* f=std::fopen(p,"wb");if(f)std::fclose(f);}}
 float distance(float x,float y,float a,float b){return std::hypot(x-a,y-b);}
@@ -43,9 +48,43 @@ void NavigationUI::readPrefs(){
         sensitivity=std::max(0.5f,std::min(a,2.0f));
         zoomSensitivity=std::max(0.5f,std::min(b,2.0f));
         touchSensitivity=std::max(0.5f,std::min(c,2.0f));invX=x;invY=y;
+        std::string version;uint32_t tmp[11]={},seen=0;bool valid=true;
+        if(f>>version && version=="B15"){for(unsigned i=0;i<11;++i){if(!(f>>tmp[i])||std::find(originalBindings,originalBindings+11,tmp[i])==originalBindings+11||(seen&tmp[i])){valid=false;break;}seen|=tmp[i];}if(valid)std::copy(tmp,tmp+11,bindings);}
     }
 }
-void NavigationUI::savePrefs(){std::ofstream f(prefPath);f<<(autoLanguage?99:lang)<<' '<<sensitivity<<' '<<zoomSensitivity<<' '<<touchSensitivity<<' '<<invX<<' '<<invY<<'\n';}
+void NavigationUI::savePrefs(){std::ofstream f(prefPath);f<<(autoLanguage?99:lang)<<' '<<sensitivity<<' '<<zoomSensitivity<<' '<<touchSensitivity<<' '<<invX<<' '<<invY<<" B15";for(auto b:bindings)f<<' '<<b;f<<'\n';}
+void NavigationUI::resetBindings(){std::copy(originalBindings,originalBindings+11,bindings);}
+uint32_t NavigationUI::mapped(uint32_t physical)const{uint32_t logical=physical&Start;for(unsigned i=0;i<11;++i)if(physical&bindings[i])logical|=originalBindings[i];return logical;}
+std::string NavigationUI::bindingName(unsigned i)const{for(unsigned j=0;j<11;++j)if(bindings[i]==originalBindings[j])return buttonNames[j];return "?";}
+void NavigationUI::beginSearch(){
+    searchBack=page;query.clear();letter=0;open(Search);
+    const std::string title=tr("Search catalog","Pesquisar catalogo");
+    std::fill(imeTitle,imeTitle+64,0);std::fill(imeInitial,imeInitial+65,0);std::fill(imeText,imeText+65,0);
+    // The title uses ASCII to avoid truncating a multibyte character.
+    const char* prompt=lang==1?"Pesquisar catalogo":"Search catalog";
+    for(unsigned i=0;prompt[i]&&i<63;++i)imeTitle[i]=(unsigned char)prompt[i];
+    SceImeDialogParam p;sceImeDialogParamInit(&p);
+    p.title=imeTitle;p.initialText=imeInitial;p.inputTextBuffer=imeText;p.maxTextLength=64;
+    p.dialogMode=SCE_IME_DIALOG_DIALOG_MODE_WITH_CANCEL;p.textBoxMode=SCE_IME_DIALOG_TEXTBOX_MODE_DEFAULT;
+    int rc=sceImeDialogInit(&p);imeActive=rc>=0;
+    if(!imeActive)log("IME init failed; legacy search fallback");
+}
+void NavigationUI::pollSearch(){
+    if(sceImeDialogGetStatus()!=SCE_COMMON_DIALOG_STATUS_FINISHED)return;
+    SceImeDialogResult r{};const int rc=sceImeDialogGetResult(&r);sceImeDialogTerm();imeActive=false;
+    if(rc<0||r.button!=SCE_IME_DIALOG_BUTTON_ENTER){open(searchBack);return;}
+    query.clear();
+    for(unsigned i=0;i<64&&imeText[i];++i){
+        uint32_t c=imeText[i];
+        if(c>=0xd800&&c<=0xdbff&&i+1<64&&imeText[i+1]>=0xdc00&&imeText[i+1]<=0xdfff)c=0x10000+((c-0xd800)<<10)+(imeText[++i]-0xdc00);
+        else if(c>=0xd800&&c<=0xdfff)c=0xfffd;
+        if(c<0x80)query+=char(c);
+        else if(c<0x800){query+=char(0xc0|(c>>6));query+=char(0x80|(c&63));}
+        else if(c<0x10000){query+=char(0xe0|(c>>12));query+=char(0x80|((c>>6)&63));query+=char(0x80|(c&63));}
+        else{query+=char(0xf0|(c>>18));query+=char(0x80|((c>>12)&63));query+=char(0x80|((c>>6)&63));query+=char(0x80|(c&63));}
+    }
+    log("IME native search confirmed");search();
+}
 void NavigationUI::readFavorites(){std::ifstream f(favPath);std::string s;while(std::getline(f,s)&&favorites.size()<128)if(!s.empty()&&s.size()<256)favorites.push_back(s);}
 void NavigationUI::saveFavorite(){
     Selection sel=core.getSimulation()->getSelection();if(sel.empty())return;
@@ -100,7 +139,16 @@ const std::vector<std::string>& NavigationUI::objects()const{
         v.push_back(tr("Search catalog","Pesquisar catálogo"));
         if(starPage>0)v.push_back(tr("< Previous page","< Página anterior"));
         for(unsigned i=first;i<count&&i<first+pageSize;++i){
-            uint32 id=0;if(stars->vitaArchiveId(i,id))v.push_back("#"+std::to_string(id));
+            uint32 id=0;if(stars->vitaArchiveId(i,id)){
+                std::string key="#"+std::to_string(id),label;
+                if(auto* names=stars->getNameDatabase()){auto it=names->getFirstNameIter(id);if(it!=names->getFinalNameIter()&&it->first==id)label=it->second;}
+                if(label.empty()){
+                    if(id==0)label="Sol";
+                    else if(id<1000000)label="HIP "+std::to_string(id);
+                    else if(id<=Star::MaxTychoCatalogNumber)label="TYC "+std::to_string(id%10000)+"-"+std::to_string((id%1000000000)/10000)+"-"+std::to_string(id/1000000000);
+                }
+                v.push_back(label.empty()?key:label+" | "+key);
+            }
         }
         if(first+pageSize<count)v.push_back(tr("> Next page","> Próxima página"));
         return v;
@@ -154,7 +202,10 @@ std::string NavigationUI::title()const{
         case Favorites:return tr("Favorites","Favoritos");
         case Settings:return tr("Settings","Configurações");
         case Navigation:return tr("Navigation","Navegação");
-        case Controls:return tr("Controls","Controles");
+        case Controls:return tr("Button guide","Guia de botões");
+        case Remap:return tr("Customize controls","Personalizar controles");
+        case Capture:return tr("Press a new button","Pressione o novo botão");
+        case Restore:return tr("Restore original controls","Restaurar controles originais");
         case Language:return tr("Language","Idioma");
         case Advanced:return tr("Advanced diagnostics","Configurações avançadas");
         case Logs:return "port.log";
@@ -165,22 +216,25 @@ std::string NavigationUI::title()const{
 }
 std::vector<std::string> NavigationUI::rows()const{
     switch(page){
-        case Pause:return {tr("Continue","Continuar"),tr("Search celestial objects","Procurar objeto celeste"),tr("Favorites","Favoritos"),tr("Synchronize real time","Sincronizar horário real"),tr("Time speed: normal 1x","Velocidade do tempo: normal 1x"),tr("Clock: ","Relógio: ")+(localClock?tr("Local","Local"):"UTC"),tr("Settings","Configurações"),tr("Exit","Sair")};
+        case Pause:return {tr("Continue","Continuar"),tr("Search celestial objects","Procurar objeto celeste"),tr("Favorites","Favoritos"),tr("Synchronize real time","Sincronizar horário real"),tr("Time speed: normal 1x","Velocidade do tempo: normal 1x"),tr("Clock: ","Relógio: ")+(localClock?tr("Local","Local"):"UTC"),tr("Settings","Configurações"),tr("Button guide","Guia de botões"),tr("Exit","Sair")};
         case Catalog:return {tr("Search catalog","Pesquisar catálogo"),tr("Solar System","Sistema Solar"),tr("Dwarf planets","Planetas anões"),tr("Moons","Satélites naturais"),tr("Stars","Estrelas"),tr("Exoplanets","Exoplanetas"),tr("Galaxies","Galáxias"),tr("Star clusters","Aglomerados estelares"),tr("Comets and asteroids","Cometas e asteroides"),tr("Other bodies / spacecraft","Outros astros / naves")};
         case Objects:return objects();
         case Search:return {tr("Name: ","Nome: ")+query,tr("Character: ","Caractere: ")+alphabet[letter],tr("Add character","Adicionar caractere"),tr("Delete character","Apagar caractere"),tr("Search now","Pesquisar")};
         case Results:return matches.empty()?std::vector<std::string>{tr("No matches","Nenhum resultado")}:matches;
         case Favorites:{auto v=favorites;v.insert(v.begin(),tr("Add/remove current object","Adicionar/remover astro atual"));return v;}
-        case Settings:return {tr("Navigation","Navegação"),tr("Controls","Controles"),tr("Language","Idioma"),tr("Advanced settings","Configurações avançadas"),tr("About","Sobre")};
+        case Settings:return {tr("Navigation","Navegação"),tr("Customize controls","Personalizar controles"),tr("Controls","Controles"),tr("Language","Idioma"),tr("Advanced settings","Configurações avançadas"),tr("About","Sobre")};
         case Navigation:{
             char a[32],b[32],c[32];std::snprintf(a,sizeof(a),"%.1fx",sensitivity);std::snprintf(b,sizeof(b),"%.1fx",zoomSensitivity);std::snprintf(c,sizeof(c),"%.1fx",touchSensitivity);
             return {tr("Stick sensitivity: ","Sensibilidade analógicos: ")+a,tr("Zoom sensitivity: ","Sensibilidade zoom: ")+b,tr("Touch sensitivity: ","Sensibilidade touch: ")+c,tr("Invert X: ","Inverter X: ")+(invX?"ON":"OFF"),tr("Invert Y: ","Inverter Y: ")+(invY?"ON":"OFF"),tr("Reset defaults","Restaurar padrão")};
         }
-        case Controls:return {tr("Left stick: orbit target","Analógico esquerdo: orbitar"),tr("Right horizontal: camera","Direito horizontal: câmera"),tr("Right up/down: zoom in/out","Direito cima/baixo: zoom +/-"),"L / R: "+tr("previous / next object","astro anterior / próximo"),"X: "+tr("travel to object","viajar ao astro"),"O: "+tr("cancel travel","cancelar viagem"),tr("Square: center / Triangle: track","Quadrado: centralizar / Triângulo: seguir"),tr("Hold Triangle: surface","Segure Triângulo: superfície"),tr("Arrows: time + / - / reverse / normal","Setas: tempo + / - / inverter / normal"),"SELECT: "+tr("catalog","catálogo"),"SELECT + DOWN: "+tr("pause time","pausar tempo"),tr("Touch: drag, pinch, double tap","Touch: arrastar, pinça, toque duplo"),"START: "+tr("pause menu","menu de pausa")};
+        case Controls:return {tr("Left stick: orbit target","Analógico esquerdo: orbitar"),tr("Right stick: camera / zoom","Analógico direito: câmera / zoom"),bindingName(8)+" / "+bindingName(9)+": "+tr("previous / next object","astro anterior / próximo"),bindingName(4)+": "+tr("travel","viajar"),bindingName(5)+": "+tr("cancel travel","cancelar viagem"),bindingName(6)+": "+tr("center","centralizar"),bindingName(7)+": "+tr("track / hold: surface","seguir / segurar: superfície"),bindingName(0)+" / "+bindingName(1)+": "+tr("time + / -","tempo + / -"),bindingName(2)+" / "+bindingName(3)+": "+tr("reverse / normal","inverter / normal"),bindingName(10)+": "+tr("catalog","catálogo"),bindingName(10)+" + "+bindingName(1)+": "+tr("pause time","pausar tempo"),tr("Touch: drag, pinch, double tap","Touch: arrastar, pinça, toque duplo"),"START: "+tr("pause menu","menu de pausa")};
+        case Remap:return {tr("Time faster","Acelerar tempo")+" : "+bindingName(0),tr("Time slower","Desacelerar tempo")+" : "+bindingName(1),tr("Reverse time","Inverter tempo")+" : "+bindingName(2),tr("Normal time","Tempo normal")+" : "+bindingName(3),tr("Travel","Viajar")+" : "+bindingName(4),tr("Cancel travel","Cancelar viagem")+" : "+bindingName(5),tr("Center","Centralizar")+" : "+bindingName(6),tr("Track / hold surface","Seguir / segurar superfície")+" : "+bindingName(7),tr("Previous object","Astro anterior")+" : "+bindingName(8),tr("Next object","Próximo astro")+" : "+bindingName(9),tr("Catalog","Catálogo")+" : "+bindingName(10),tr("Restore original controls","Restaurar controles originais")};
+        case Capture:return {tr("Current: ","Atual: ")+bindingName(remapIndex),tr("Conflicting buttons will swap","Botões em conflito serão trocados"),tr("START: cancel","START: cancelar")};
+        case Restore:return {tr("No","Não"),tr("Yes, restore","Sim, restaurar")};
         case Language:return {tr("System language (auto)","Idioma do sistema (auto)"),"English","Português (Brasil)","Español","Français","Italiano","Deutsch"};
         case Advanced:return {tr("View logs","Visualizar logs"),tr("Detailed trace (restart): ","Log detalhado (reiniciar): ")+(exists(tracePath)?"ON":"OFF"),tr("GPU sync test (restart): ","Teste sincronização GPU (reiniciar): ")+(exists(syncPath)?"ON":"OFF"),tr("Multicore: automatic","Multicore: automático"),tr("CPU3: automatic when available","CPU3: automático se disponível"),tr("Restore diagnostic defaults","Restaurar diagnóstico padrão")};
         case Logs:return logLines;
-        case About:return {"Celestia Vita B14","Celestia 1.6.4 / GPL-2.0-or-later","PS Vita / 960 x 544",tr("Native astronomy simulator","Simulador astronômico nativo"),tr("Original Celestia Development Team","Equipe original Celestia"),tr("Vita port / Cangacodev","Port Vita / Cangacodev"),"github.com/joaopedr00000/CelestiaVita"};
+        case About:return {"Celestia Vita B15","Celestia 1.6.4 / GPL-2.0-or-later","PS Vita / 960 x 544",tr("Native astronomy simulator","Simulador astronômico nativo"),tr("Original Celestia Development Team","Equipe original Celestia"),tr("Vita port / Cangacodev","Port Vita / Cangacodev"),"github.com/joaopedr00000/CelestiaVita"};
         case Exit:return {tr("No","Não"),tr("Yes, exit","Sim, sair")};
         default:return {};
     }
@@ -196,8 +250,11 @@ void NavigationUI::back(){
     switch(page){
         case Pause:close();break;
         case Catalog:if(catalogBack==None)close();else open(catalogBack);break;
-        case Objects:case Search:open(Catalog);break;
-        case Results:open(Search);break;
+        case Objects:open(Catalog);break;
+        case Search:open(searchBack);break;
+        case Controls:open(controlsBack);break;
+        case Capture:case Restore:open(Remap);break;
+        case Results:open(searchBack);break;
         case Favorites:case Settings:case Exit:open(Pause);break;
         case Logs:open(Advanced);break;
         default:open(Settings);break;
@@ -297,13 +354,15 @@ void NavigationUI::search(){
 }
 void NavigationUI::activate(){
     switch(page){
-        case Pause:if(row==0)close();else if(row==1){catalogBack=Pause;open(Catalog);}else if(row==2)open(Favorites);else if(row==3)synchronizeClock();else if(row==4){savedPause=false;close();core.getSimulation()->setTimeScale(1.0);}else if(row==5){localClock=!localClock;updateClockZone(core,localClock);}else if(row==6)open(Settings);else open(Exit);break;
-        case Catalog:if(row==0){query.clear();letter=0;open(Search);}else{category=row-1;objectIndex=0;if(category==3)starPage=0;open(Objects);}break;
-        case Objects:{const auto& v=objects();if(row<v.size()){if(row==0){query.clear();letter=0;open(Search);}else if(category==3&&v[row]==tr("< Previous page","< Página anterior")){--starPage;row=0;}else if(category==3&&v[row]==tr("> Next page","> Próxima página")){++starPage;row=0;}else{objectIndex=row;choose(v[row]);}}break;}
+        case Pause:if(row==0)close();else if(row==1){catalogBack=Pause;open(Catalog);}else if(row==2)open(Favorites);else if(row==3)synchronizeClock();else if(row==4){savedPause=false;close();core.getSimulation()->setTimeScale(1.0);}else if(row==5){localClock=!localClock;updateClockZone(core,localClock);}else if(row==6)open(Settings);else if(row==7){controlsBack=Pause;open(Controls);}else open(Exit);break;
+        case Catalog:if(row==0){beginSearch();}else{category=row-1;objectIndex=0;if(category==3)starPage=0;open(Objects);}break;
+        case Objects:{const auto& v=objects();if(row<v.size()){if(row==0){beginSearch();}else if(category==3&&v[row]==tr("< Previous page","< Página anterior")){--starPage;row=0;}else if(category==3&&v[row]==tr("> Next page","> Próxima página")){++starPage;row=0;}else{objectIndex=row;choose(v[row]);}}break;}
         case Search:if(row<=2){if(query.size()<48)query+=alphabet[letter];}else if(row==3){if(!query.empty())query.pop_back();}else search();break;
         case Results:if(row<matches.size())choose(matches[row]);break;
         case Favorites:if(row==0)saveFavorite();else if(row<=favorites.size()){category=9;objectIndex=row-1;choose(favorites[row-1]);}break;
-        case Settings:{Page p[]={Navigation,Controls,Language,Advanced,About};if(row<5)open(p[row]);break;}
+        case Settings:{Page p[]={Navigation,Remap,Controls,Language,Advanced,About};if(row<6){controlsBack=Settings;open(p[row]);}break;}
+        case Remap:if(row<11){remapIndex=row;open(Capture);}else open(Restore);break;
+        case Restore:if(row==1){resetBindings();savePrefs();}open(Remap);break;
         case Navigation:
             if(row==0)sensitivity=sensitivity>=2?0.5f:sensitivity+0.5f;
             if(row==1)zoomSensitivity=zoomSensitivity>=2?0.5f:zoomSensitivity+0.5f;
@@ -317,7 +376,11 @@ void NavigationUI::activate(){
         default:break;
     }
 }
-bool NavigationUI::handle(const Input& n,const Input& o,uint64_t t,float dt){
+bool NavigationUI::handle(const Input& raw,const Input& oldRaw,uint64_t t,float dt){
+    Input n=raw,o=oldRaw;
+    if(imeActive){pollSearch();return true;}
+    if(page==Capture){const uint32_t p=raw.buttons&~oldRaw.buttons;if(p&Start){open(Remap);return true;}for(unsigned i=0;i<11;++i)if(p&bindings[i]){std::swap(bindings[i],bindings[remapIndex]);savePrefs();open(Remap);row=remapIndex;return true;}return true;}
+    if(page==None){n.buttons=mapped(raw.buttons);o.buttons=mapped(oldRaw.buttons);}
     const uint32_t pressed=n.buttons&~o.buttons;
     if(page!=None){
         if(pressed&Start){close();return true;}

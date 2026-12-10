@@ -257,12 +257,19 @@ def resized(src,dst,cap):
                 im.save(dst)
     remember(src,dst)
 for stem,src in chosen.items():
-    for tier,cap in [("lores",1024)]:
+    for tier,cap in [("lores",2048 if stem=="earth" else 1024)]:
         folder=root/"textures"/tier
         # Avoid wildcard selection finding stale legacy texture with same stem.
         for old in folder.glob(src.stem+".*"):
             if old.suffix.lower() in exts: old.unlink()
         resized(src,folder/src.name,cap)
+        if stem=="earth":
+            # Test original-color uncompressed day map instead of DXT5.
+            existing=next(p for p in folder.glob(src.stem+".*") if p.suffix.lower() in exts)
+            if existing.suffix.lower()==".dds":
+                target=existing.with_suffix(".png")
+                with Image.open(existing) as img: img.save(target)
+                existing.unlink();files.pop(str(existing.relative_to(root)),None);remember(src,target)
         lic=src.with_name(src.name+".license")
         if lic.exists(): copy(lic,folder/lic.name)
 # Compress opaque and alpha-bearing color maps offline (DXT1/5). Leave
@@ -271,7 +278,7 @@ for stem,src in chosen.items():
 compressed_count=0
 for src in sorted((root/"textures/lores").glob("*")):
     if src.suffix.lower() not in {".jpg",".jpeg",".png"}: continue
-    if re.search(r'(?:normal|bump|spec|height)',src.stem,re.I): continue
+    if src.stem.lower()=="earth" or re.search(r'(?:normal|bump|spec|height)',src.stem,re.I): continue
     with Image.open(src) as im:
         w,h=im.size
         if min(w,h)<16 or w&(w-1) or h&(h-1): continue

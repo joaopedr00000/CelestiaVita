@@ -16,6 +16,7 @@ void loadingDraw();
 void loadingEnd();
 Input poll();
 void swap();
+void swapDialog();
 unsigned systemLanguage();
 bool menuInit();
 void menuDraw(const std::string&,const std::vector<std::string>&,unsigned,const std::string&);

@@ -566,13 +566,13 @@ if 'Vita B09 mesh cache' not in s:
     anchor='    int vindex = 0;\n    for (int phi = phi0; phi <= phi1; phi += ri.step)'
     assert anchor in s
     s=s.replace(anchor,'''    // Vita B09 mesh cache: geometry depends only on patch and UV layout.
-    // Four slots, each at most 512 KiB. Never retain GL pointers or texture IDs.
+    // B15: 32 slots, each at most 512 KiB (16 MiB maximum payload). Never retain GL pointers or texture IDs.
     struct MeshKey {
         int phi,theta,extent,step,attributes,textures,stride;
         float uv[MAX_SPHERE_MESH_TEXTURES*4];
     };
     struct MeshEntry { MeshKey key; std::vector<float> data; unsigned age=0; bool valid=false; };
-    static MeshEntry cache[4];
+    static MeshEntry cache[32];
     static unsigned age=0;
     MeshKey key={};
     key.phi=phi0;key.theta=theta0;key.extent=extent;key.step=ri.step;

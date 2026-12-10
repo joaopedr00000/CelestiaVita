@@ -12,12 +12,22 @@ public:
     void draw();
     bool paused()const{return page!=None;}
     bool quitting()const{return quit;}
+    bool keyboardActive()const{return imeActive;}
     bool selfTest();
     bool labSelect(const char* name,bool follow=false);
 private:
-    enum Page {None,Pause,Catalog,Objects,Search,Results,Favorites,Settings,Navigation,Controls,Language,Advanced,Logs,About,Exit};
+    enum Page {None,Pause,Catalog,Objects,Search,Results,Favorites,Settings,Navigation,Controls,Remap,Capture,Restore,Language,Advanced,Logs,About,Exit};
     CelestiaCore& core;
-    Page page=None, catalogBack=Pause;
+    Page page=None, catalogBack=Pause, controlsBack=Settings, searchBack=Catalog;
+    bool imeActive=false;
+    uint16_t imeTitle[64]={},imeInitial[65]={},imeText[65]={};
+    unsigned remapIndex=0;
+    uint32_t bindings[11]={Up,Down,Left,Right,Cross,Circle,Square,Triangle,L,R,Select};
+    void beginSearch();
+    void pollSearch();
+    void resetBindings();
+    uint32_t mapped(uint32_t) const;
+    std::string bindingName(unsigned) const;
     unsigned row=0,category=0,objectIndex=0,lang=0,letter=0;
     bool savedPause=false,quit=false,showFPS=false,invX=false,invY=false;
     float sensitivity=1,zoomSensitivity=1,touchSensitivity=1;

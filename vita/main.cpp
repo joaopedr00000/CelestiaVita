@@ -142,7 +142,7 @@ int simulationWorker(SceSize args,void* argp){
     try{
         task->ok=task->core->initSimulation(task->config,nullptr,task->progress);
     }catch(const std::exception& e){vita::log(e.what());}
-    catch(...){vita::log("B14: simulation worker exception");}
+    catch(...){vita::log("B15: simulation worker exception");}
     task->done.store(true,std::memory_order_release);
     return 0;
 }
@@ -152,22 +152,22 @@ bool loadSimulation(CelestiaCore& core,const std::string& config,Logger& progres
     SimulationLoad* arg=&task;
     SceUID thread=sceKernelCreateThread("CelestiaCatalogLoad",simulationWorker,0x10000100,1024*1024,0,0,nullptr);
     if(thread<0){
-        vita::log("B14: worker unavailable; synchronous loading fallback");
+        vita::log("B15: worker unavailable; synchronous loading fallback");
         return core.initSimulation(&config,nullptr,&progress);
     }
     if(sceKernelStartThread(thread,sizeof(arg),&arg)<0){
         sceKernelDeleteThread(thread);
-        vita::log("B14: worker start failed; synchronous loading fallback");
+        vita::log("B15: worker start failed; synchronous loading fallback");
         return core.initSimulation(&config,nullptr,&progress);
     }
-    vita::log("B14: simulation worker started");
+    vita::log("B15: simulation worker started");
     while(!task.done.load(std::memory_order_acquire)){
         vita::loadingDraw();
         sceKernelDelayThread(16000);
     }
     sceKernelWaitThreadEnd(thread,nullptr,nullptr);
     sceKernelDeleteThread(thread);
-    vita::log("B14: simulation worker joined");
+    vita::log("B15: simulation worker joined");
     return task.ok;
 }
 void key(CelestiaCore& c, uint32_t now,uint32_t old,uint32_t button,int k) {
@@ -181,35 +181,35 @@ void command(CelestiaCore& c,uint32_t pressed,uint32_t button,char k){
 int main(){
     try {
     vita::beginLog();
-    vita::log("=== Celestia Vita B14 startup ===");
+    vita::log("=== Celestia Vita B15 startup ===");
     char heapMsg[100];
-    std::snprintf(heapMsg,sizeof(heapMsg),"B14: configured newlib heap %u MiB",_newlib_heap_size_user/(1024u*1024u));
+    std::snprintf(heapMsg,sizeof(heapMsg),"B15: configured newlib heap %u MiB",_newlib_heap_size_user/(1024u*1024u));
     vita::log(heapMsg);
     SceKernelFreeMemorySizeInfo mem{};
     mem.size=sizeof(mem);
     const int memResult=sceKernelGetFreeMemorySize(&mem);
     if(memResult>=0){
         char info[160];
-        std::snprintf(info,sizeof(info),"B14: free user=%u MiB CDRAM=%u MiB phycont=%u MiB",
+        std::snprintf(info,sizeof(info),"B15: free user=%u MiB CDRAM=%u MiB phycont=%u MiB",
             (unsigned)mem.size_user/(1024u*1024u),
             (unsigned)mem.size_cdram/(1024u*1024u),
             (unsigned)mem.size_phycont/(1024u*1024u));
         vita::log(info);
     }else{
-        vita::log("B14: system free-memory query unavailable");
+        vita::log("B15: system free-memory query unavailable");
     }
     if(chdir("app0:")!=0){vita::log("Cannot enter app0");return 1;}
     const bool cpuLab=markerExists("ux0:data/CelestiaVita/lab.cpu");
     if(!cpuLab&&!vita::start())return 1;
-    vita::log("B14: constructing core");
+    vita::log("B15: constructing core");
     ErrorLog errors; Logger progress;
     std::unique_ptr<CelestiaCore> core(new CelestiaCore());
-    vita::log("B14: core constructed");
+    vita::log("B15: core constructed");
     core->setAlerter(&errors);
     const std::string config("celestia.cfg");
-    vita::log("B14: initSimulation begin");
+    vita::log("B15: initSimulation begin");
     if(!loadSimulation(*core,config,progress,cpuLab)){if(!cpuLab)vita::loadingEnd();vita::log("Simulation init failed");return 2;}
-    vita::log("B14: initSimulation OK");
+    vita::log("B15: initSimulation OK");
     if(cpuLab){
         Simulation& sim=*core->getSimulation();
         sim.setTime(astro::TTtoTDB(astro::TAItoTT(astro::JDUTCtoTAI(2461383.5))));
@@ -232,9 +232,9 @@ int main(){
     }
     vita::loadingEnd();
     core->resize(960,544);
-    vita::log("B14: resize OK, initRenderer begin");
+    vita::log("B15: resize OK, initRenderer begin");
     if(!core->initRenderer()){vita::log("Renderer init failed");return 3;}
-    vita::log("B14: initRenderer OK");
+    vita::log("B15: initRenderer OK");
     auto* renderer=core->getRenderer();
     renderer->setRenderFlags(renderer->getRenderFlags()|Renderer::ShowAtmospheres|Renderer::ShowGalaxies|Renderer::ShowGlobulars|Renderer::ShowNebulae|Renderer::ShowOpenClusters);
     renderer->setLabelMode(renderer->getLabelMode()|Renderer::OpenClusterLabels);
@@ -242,9 +242,9 @@ int main(){
     auto* dso=core->getSimulation()->getUniverse()->getDSOCatalog();
     if(dso){char msg[120];std::snprintf(msg,sizeof(msg),"DSO_CATALOG loaded=%u milky_way=%d",dso->size(),int(dso->find("Milky Way")!=nullptr));vita::log(msg);}
     vita::updateClockZone(*core);
-    vita::log("B14: core start begin");
+    vita::log("B15: core start begin");
     core->start(vita::currentTdb());
-    vita::log("B14: core start OK");
+    vita::log("B15: core start OK");
     core->flash("START: menu | SELECT: catalog | L/R: objects",5.0);
     if(!vita::menuInit()){vita::log("FATAL: menu assets unavailable");return 9;}
     vita::NavigationUI ui(*core);
@@ -275,7 +275,7 @@ int main(){
     uint64_t windowStart=sceKernelGetProcessTimeWide(),sumInput=0,sumTick=0,sumDraw=0,sumSwap=0,sumSync=0,sumCache=0,peak=0;
     uint64_t sumWork=0,sumWait=0,peakWork=0;
     unsigned overBudget=0;
-    unsigned sampled=0;
+    unsigned sampled=0,menuFrames=0;uint64_t menuStart=0,menuPeak=0;
     vita::Input old{};
     bool first=true;
     unsigned frames=0,labIndex=0;
@@ -300,14 +300,19 @@ int main(){
             // No tick or simulation update while the menu is open.
             core->draw();
             ui.draw();
-            vita::swap();
+            if(ui.keyboardActive())vita::swapDialog();else vita::swap();
             core->vitaResetClock();
-            sceKernelDelayThread(33334);
+            const uint64_t work=sceKernelGetProcessTimeWide()-frameStart;
+            if(work<33334)sceKernelDelayThread(33334-work);
+            if(!menuFrames)menuStart=frameStart;
+            ++menuFrames;menuPeak=menuPeak>work?menuPeak:work;
+            if(menuFrames>=60){char msg[120];std::snprintf(msg,sizeof(msg),"MENU_PERF fps=%.2f peak_work_ms=%.3f",menuFrames*1000000.0/(sceKernelGetProcessTimeWide()-menuStart),menuPeak/1000.0);vita::log(msg);menuFrames=0;menuPeak=0;}
             windowStart=sceKernelGetProcessTimeWide();
             sampled=0;sumInput=sumTick=sumDraw=sumSync=sumSwap=sumCache=peak=0;
             sumWork=sumWait=peakWork=0;overBudget=0;
             continue;
         }
+        menuFrames=0;menuPeak=0;
         if(lab&&!labFinished&&frames>=10){
             Simulation& sim=*core->getSimulation();
             if(travelFrame==0){
@@ -351,11 +356,11 @@ int main(){
                 sim.update(0.1);
             }
         }
-        if(first)vita::log("B14: first tick begin");
+        if(first)vita::log("B15: first tick begin");
         const uint64_t tickStart=sceKernelGetProcessTimeWide();
         core->tick();
         const uint64_t drawStart=sceKernelGetProcessTimeWide();
-        if(first)vita::log("B14: first draw begin");
+        if(first)vita::log("B15: first draw begin");
         DeepSkyObject* selectedDSO=core->getSimulation()->getSelection().deepsky();
         const bool dsoChanged=selectedDSO!=lastDrawDSO;
         if(dsoChanged&&selectedDSO)vita::log("DSO_FRAME first draw begin");
@@ -368,11 +373,11 @@ int main(){
         const uint64_t syncStart=sceKernelGetProcessTimeWide();
         if(gpuSync)glFinish();
         const uint64_t swapStart=sceKernelGetProcessTimeWide();
-        if(first)vita::log("B14: first draw OK, swap begin");
+        if(first)vita::log("B15: first draw OK, swap begin");
         vita::swap();
         const uint64_t cacheStart=sceKernelGetProcessTimeWide();
         vita::glCheckpoint("swap_complete");
-        if(first){vita::log("B14: first frame OK");first=false;
+        if(first){vita::log("B15: first frame OK");first=false;
             if(lab){if(!ui.selfTest()){vita::log("LAB FAIL menu/control self-test");return 9;}vita::swap();}
         }
         ++frames;
@@ -457,5 +462,5 @@ int main(){
     vita::finish();
     return 0;
     } catch(const std::exception& e) { vita::log(e.what()); return 4; }
-      catch(...) { vita::log("B14: unknown C++ exception"); return 5; }
+      catch(...) { vita::log("B15: unknown C++ exception"); return 5; }
 }

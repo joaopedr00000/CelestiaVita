@@ -292,5 +292,6 @@ void menuDraw(const std::string& title,const std::vector<std::string>& rows,unsi
 }
 
 void swap(){ vglSwapBuffers(GL_FALSE); }
+void swapDialog(){ vglSwapBuffers(GL_TRUE); }
 void finish(){ sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT,SCE_TOUCH_SAMPLING_STATE_STOP); sceKernelExitProcess(0); }
 }

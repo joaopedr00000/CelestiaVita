@@ -39,6 +39,6 @@ set_source_files_properties("${UPSTREAM_DIR}/src/celengine/staroctree.cpp" "${UP
 target_compile_options(celestia_lua PRIVATE -Os)
 target_link_options(celestia_vita PRIVATE -Wl,--strip-debug)
 target_link_libraries(celestia_vita PRIVATE celestia_lua vitaGL vitashark SceShaccCgExt mathneon jpeg png z intl m
- SceAppMgr_stub SceAppUtil_stub SceCtrl_stub SceCommonDialog_stub SceDisplay_stub SceGxm_stub SceShaccCg_stub SceSysmodule_stub SceSysmem_stub ScePower_stub SceTouch_stub SceRtc_stub SceLibKernel_stub SceKernelDmacMgr_stub taihen_stub)
+ SceAppMgr_stub SceAppUtil_stub SceCtrl_stub SceCommonDialog_stub SceIme_stub SceDisplay_stub SceGxm_stub SceShaccCg_stub SceSysmodule_stub SceSysmem_stub ScePower_stub SceTouch_stub SceRtc_stub SceLibKernel_stub SceKernelDmacMgr_stub taihen_stub)
 vita_create_self(eboot.bin celestia_vita UNSAFE)
 # Do not package or publish a VPK until the acceptance checklist is passed.
