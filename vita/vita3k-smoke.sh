@@ -235,6 +235,7 @@ if [[ "$lab" == 1 ]]; then
     test "$(grep -c "^LAB PASS navigation$" "$log")" -eq 9
   fi
   grep -q "LAB PASS Moon" "$log"
+  grep -Eq '^GRAPHICS_FLAGS .*comet_tails=1' "$log"
   grep -q "^LAB navigation Sol/Earth/ISS " "$log"
   grep -q "^LAB navigation Sol/Neptune/Larissa " "$log"
   if [[ "$(basename "$vpk")" == *0.[456789]-test* || "$(basename "$vpk")" == *0.1[0-9]-test* ]]; then
