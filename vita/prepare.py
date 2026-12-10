@@ -627,6 +627,99 @@ if 'Vita B09 mesh cache' not in s:
     mesh.write_text(s)
 
 
+# B11: isolate selected deep sky rendering and bound legacy immediate-mode batches.
+# Keep all catalog entries selectable; do not render the complete sky in one frame.
+f=root/'src/celengine/render.cpp'
+s=f.read_text()
+if 'Vita B11 focused DSO' not in s:
+    start=s.index('    dsoDB->findVisibleDSOs(dsoRenderer,')
+    end=s.index(';',start)+1
+    s=s[:start]+'''    // Vita B11 focused DSO: isolate one object until native rendering is validated.
+    DeepSkyObject* selected=highlightObject.deepsky();
+    static DeepSkyObject* previous=NULL;
+    if(selected!=previous){
+        previous=selected;
+        if(selected){
+            char msg[128];std::snprintf(msg,sizeof(msg),"DSO_FOCUS begin id=%u type=%s radius_ly=%.6g",selected->getCatalogNumber(),selected->getObjTypeName(),selected->getRadius());vita::log(msg);
+        }else vita::log("DSO_FOCUS cleared");
+    }
+    if(selected){
+        double d=obsPos.distanceTo(selected->getPosition())-selected->getBoundingSphereRadius();
+        dsoRenderer.process(selected,d,selected->getAbsoluteMagnitude());
+        vita::glCheckpoint("focused_dso");
+    }'''+s[end:]
+    anchor='            if (brightness < 0)'
+    # Limit changes to DSORenderer: positive finite floor for the explicitly selected target.
+    start=s.index('void DSORenderer::process(')
+    end=s.index('void Renderer::renderDeepSkyObjects(',start)
+    part=s[start:end]
+    assert anchor in part
+    part=part.replace(anchor,'''            if (!std::isfinite(brightness)) brightness=0.3f;
+            brightness=max(0.3f, min(brightness, 2.0f)); // selected object only
+'''+anchor,1)
+    s=s[:start]+part+s[end:]
+    f.write_text(s)
+f=root/'src/celengine/galaxy.cpp'
+s=f.read_text()
+if 'Vita B11 bounded sprites' not in s:
+    # Template failures must not dereference a null form when picking.
+    anchor='    if (!isVisible())\n        return false;'
+    assert anchor in s
+    s=s.replace(anchor,'    if (!isVisible() || form == NULL)\n        return false;',1)
+    s=s.replace('if (*ellipticalForms)','if (ellipticalForms[eform])')
+    anchor='    random_shuffle( galacticPoints->begin() + kmin, galacticPoints->end());'
+    assert anchor in s
+    s=s.replace(anchor,'    if (galacticPoints->size() > (size_t)kmin)\n        random_shuffle(galacticPoints->begin() + kmin, galacticPoints->end());',1)
+    s=s.replace('    assert(galaxyTex != NULL);','    if (galaxyTex == NULL) return;',1)
+    start=s.index('void Galaxy::renderGalaxyPointSprites(')
+    end=s.index('void Galaxy::renderGalaxyEllipsoid(',start)
+    part=s[start:end]
+    # Preserve original position, orientation, colour and per-sprite size.
+    # Split at quad boundaries to avoid oversized vitaGL legacy batches.
+    anchor='    glBegin(GL_QUADS);\n    for (unsigned int i = 0; i < nPoints; ++i)'
+    assert anchor in part
+    part=part.replace(anchor,'''    // Vita B11 bounded sprites
+    unsigned emitted=0;
+    unsigned batch=0;
+    const unsigned limit=4096;
+    for (unsigned int i = 0; i < nPoints && emitted < limit; ++i)''',1)
+    anchor='        if (screenFrac < 0.1f)\n        {'
+    assert anchor in part
+    part=part.replace(anchor,anchor+'\n            if(batch==0)glBegin(GL_QUADS);',1)
+    anchor='            glTexCoord2f(0, 1);          glVertex(p + (v3 * size));'
+    assert anchor in part
+    part=part.replace(anchor,anchor+'\n            ++emitted;\n            if(++batch==64){glEnd();batch=0;}',1)
+    anchor='    glEnd();\n}'
+    assert anchor in part
+    part=part.replace(anchor,'    if(batch)glEnd();\n}',1)
+    s=s[:start]+part+s[end:]
+    f.write_text(s)
+f=root/'src/celengine/globular.cpp'
+s=f.read_text()
+if 'Vita B11 bounded sprites' not in s:
+    s=s.replace('    assert(centerTex[ic] != NULL);','    if(centerTex[ic] == NULL)return;',1)
+    s=s.replace('    assert(globularTex != NULL);','    if(globularTex == NULL)return;',1)
+    start=s.index('    int pow2 = 128;')
+    end=s.index('unsigned int Globular::getRenderMask()',start)
+    part=s[start:end]
+    anchor='    glBegin(GL_QUADS);\n\n    for (unsigned int i = 0; i < nPoints; ++i)'
+    assert anchor in part
+    part=part.replace(anchor,'''    // Vita B11 bounded sprites
+    unsigned batch=0;
+    for (unsigned int i = 0; i < nPoints && i < 2048; ++i)''',1)
+    anchor='        glColor4f(col.red(), col.green(), col.blue(),'
+    assert anchor in part
+    part=part.replace(anchor,'        if(batch==0)glBegin(GL_QUADS);\n'+anchor,1)
+    anchor='        starSize = saveSize;'
+    assert anchor in part
+    part=part.replace(anchor,anchor+'\n        if(++batch==64){glEnd();batch=0;}',1)
+    anchor='    glEnd();\n}'
+    assert anchor in part
+    part=part.replace(anchor,'    if(batch)glEnd();\n}',1)
+    s=s[:start]+part+s[end:]
+    f.write_text(s)
+
+
 sources = []
 for directory, variable in [
     ('celutil','libcelutil_a_SOURCES'), ('celmath','libcelmath_a_SOURCES'),

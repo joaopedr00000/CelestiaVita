@@ -171,7 +171,7 @@ std::vector<std::string> NavigationUI::rows()const{
         case Language:return {tr("System language (auto)","Idioma do sistema (auto)"),"English","Português"};
         case Advanced:return {tr("View logs","Visualizar logs"),tr("Detailed trace (restart): ","Log detalhado (reiniciar): ")+(exists(tracePath)?"ON":"OFF"),tr("GPU sync test (restart): ","Teste sincronização GPU (reiniciar): ")+(exists(syncPath)?"ON":"OFF"),tr("Multicore: automatic","Multicore: automático"),tr("CPU3: automatic when available","CPU3: automático se disponível"),tr("Restore diagnostic defaults","Restaurar diagnóstico padrão")};
         case Logs:return logLines;
-        case About:return {"Celestia Vita B10","Celestia 1.6.4 / GPL-2.0-or-later","PS Vita / 960 x 544",tr("Native astronomy simulator","Simulador astronômico nativo"),tr("Original Celestia Development Team","Equipe original Celestia"),tr("Vita port / Cangacodev","Port Vita / Cangacodev"),"github.com/joaopedr00000/CelestiaVita"};
+        case About:return {"Celestia Vita B11","Celestia 1.6.4 / GPL-2.0-or-later","PS Vita / 960 x 544",tr("Native astronomy simulator","Simulador astronômico nativo"),tr("Original Celestia Development Team","Equipe original Celestia"),tr("Vita port / Cangacodev","Port Vita / Cangacodev"),"github.com/joaopedr00000/CelestiaVita"};
         case Exit:return {tr("No","Não"),tr("Yes, exit","Sim, sair")};
         default:return {};
     }
@@ -199,8 +199,8 @@ void NavigationUI::choose(const std::string& name){
     Selection s=resolve(name);
     if(s.empty()){core.flash(tr("Object unavailable","Astro indisponível"));log(("NAV missing "+name).c_str());return;}
     core.cancelScript();sim.setSelection(s);close();core.flash(name);log(("NAV selected "+name).c_str());
-    // Deep sky browsing should actually travel outside the object, not stop at its edge.
-    if(s.deepsky())go();
+    // Selection remains separate from travel; X starts the overview explicitly.
+    // This permits isolation of render versus navigation failures.
 }
 void NavigationUI::cycle(int delta){
     const auto& v=objects();if(v.empty())return;
@@ -216,10 +216,13 @@ void NavigationUI::go(){
     auto& sim=*core.getSimulation();Selection s=sim.getSelection();if(s.empty())return;
     core.cancelScript();
     if(s.deepsky()){
+        // Use the radius directly in light years from the loaded DSO.
+        const double radius=s.deepsky()->getRadius();
+        if(!(radius>0.0)||!std::isfinite(radius)){log("NAV invalid DSO radius");return;}
         sim.follow();
-        // Observer distance argument is in light years. Use 4 radii for an overview.
-        sim.gotoSelection(5.0,s.radius()/9.4607304725808e12*4.0,Vec3f(0,1,0),ObserverFrame::ObserverLocal);
-        log("NAV deep sky overview");
+        log("NAV deep sky overview begin");
+        sim.gotoSelection(5.0,radius*4.0,Vec3f(0,1,0),ObserverFrame::ObserverLocal);
+        log("NAV deep sky overview scheduled");
     }else core.charEntered('g');
 }
 void NavigationUI::surface(){
