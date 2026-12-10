@@ -56,11 +56,21 @@ std::string catalogKey(const std::string& label){
     auto p=label.rfind(" | ");return p==std::string::npos?label:label.substr(p+3);
 }
 std::string folded(std::string s){for(auto& c:s)c=char(std::tolower(static_cast<unsigned char>(c)));return s;}
+std::string normalizedName(const std::string& text){
+    const std::string low=folded(text);
+    if(low=="via lactea"||low=="via láctea")return "Milky Way";
+    if(low=="pleiades"||low=="plêiades")return "Pleiades";
+    for(const char* prefix:{"m","ngc","ic","hip","hd","sao"}){
+        const std::string p=prefix;
+        if(low.size()>p.size()&&low.compare(0,p.size(),p)==0&&std::isdigit(static_cast<unsigned char>(low[p.size()])))return text.substr(0,p.size())+" "+text.substr(p.size());
+    }
+    return text;
+}
 }
 Selection NavigationUI::resolve(const std::string& label) const{
-    const std::string key=catalogKey(label);
+    const std::string key=normalizedName(catalogKey(label));
     auto& sim=*core.getSimulation();
-    if(category==5||category==6){
+    {
         auto* db=sim.getUniverse()->getDSOCatalog();
         if(db){auto* d=db->find(key);if(d)return Selection(d);}
     }
@@ -235,14 +245,13 @@ void NavigationUI::zoom(float amount){
 void NavigationUI::search(){
     matches.clear();
     if(!query.empty()){
-        matches=core.getSimulation()->getObjectCompletion(query,true);
+        matches=core.getSimulation()->getObjectCompletion(normalizedName(query),true);
         if(matches.size()>128)matches.resize(128);
         // Include bodies of remote planetary systems, not only current context.
         unsigned saved=category;const std::string needle=folded(query);
         for(unsigned c=0;c<9&&matches.size()<128;++c){if(c==3)continue;category=c;for(const auto& name:objects()){if(folded(name).find(needle)!=std::string::npos&&std::find(matches.begin(),matches.end(),name)==matches.end())matches.push_back(name);if(matches.size()>=128)break;}}
         category=saved;
-        Selection s=core.getSimulation()->findObjectFromPath(query,true);
-        if(s.empty())s=core.getSimulation()->findObject(query,true);
+        Selection s=resolve(query);
         if(!s.empty()&&std::find(matches.begin(),matches.end(),query)==matches.end())matches.insert(matches.begin(),query);
     }
     open(Results);
