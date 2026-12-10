@@ -1015,6 +1015,61 @@ if 'Vita B14 lightweight effects' not in t:
         }
 '''+anchor,1)
     f.write_text(t)
+# Graphics hotfix: legacy indexed client draws on VitaGL. Preserve topology and
+# never truncate an index that exceeds the unsigned-short range.
+f=root/'src/celengine/rendcontext.cpp'
+if f.exists():
+    t=f.read_text()
+    if 'Vita safe client model indices' not in t:
+        pattern=r'glDrawElements\(\s*([^,]+),\s*group\.nIndices,\s*GL_UNSIGNED_INT,\s*group\.indices\s*\);'
+        def model_indices(m):
+            mode=m.group(1)
+            return '''// Vita safe client model indices
+        {
+            bool narrow=group.indices!=NULL&&group.nIndices>0;
+            for(unsigned i=0;narrow&&i<group.nIndices;++i)
+                narrow=group.indices[i]<=65535u;
+            if(narrow){
+                static std::vector<unsigned short> indices16;
+                indices16.resize(group.nIndices);
+                for(unsigned i=0;i<group.nIndices;++i)
+                    indices16[i]=static_cast<unsigned short>(group.indices[i]);
+                glDrawElements('''+mode+''',group.nIndices,GL_UNSIGNED_SHORT,indices16.data());
+            }else if(group.indices&&group.nIndices){
+                '''+m.group(0)+'''
+            }
+        }'''
+        t,n=re.subn(pattern,model_indices,t)
+        if n:
+            f.write_text('#include <vector>\n'+t)
+        print('Vita safe client model index sites:',n)
+# The atmosphere uses a small bounded client mesh; narrow its indices without
+# modifying the vertex layout, colors or the selected texture assets.
+f=root/'src/celengine/render.cpp'
+t=f.read_text()
+if 'Vita safe sky indices' not in t:
+    pattern=r'glDrawElements\(\s*GL_QUAD_STRIP,\s*\(nSlices\s*\+\s*1\)\s*\*\s*2,\s*GL_UNSIGNED_INT,\s*&skyIndices\[\(nSlices\s*\+\s*1\)\s*\*\s*2\s*\*\s*i\]\s*\);'
+    def sky_indices(m):
+        return '''// Vita safe sky indices
+            {
+                const unsigned count=(nSlices+1)*2;
+                const auto* src=&skyIndices[count*i];
+                bool narrow=true;
+                for(unsigned k=0;k<count;++k)if(src[k]>65535u){narrow=false;break;}
+                if(narrow){
+                    static std::vector<unsigned short> idx16;
+                    idx16.resize(count);
+                    for(unsigned k=0;k<count;++k)idx16[k]=static_cast<unsigned short>(src[k]);
+                    glDrawElements(GL_QUAD_STRIP,count,GL_UNSIGNED_SHORT,idx16.data());
+                }else{
+                    '''+m.group(0)+'''
+                }
+            }'''
+    t,n=re.subn(pattern,sky_indices,t)
+    if n:
+        f.write_text('#include <vector>\n'+t)
+    print('Vita safe sky index sites:',n)
+
 # B14 engine HUD translation.
 f=root/'src/celutil/util.h'
 t=f.read_text()
