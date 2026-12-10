@@ -14,12 +14,47 @@ cleanup() {
   rm -rf "$work"
 }
 trap cleanup EXIT
-# Official nightly build 4550, 2026-12-09, commit f58ed33.
-# The continuous tag is mutable: fail closed if the official asset changes.
-echo 'Vita3K build 4550, commit f58ed33' > "$report/emulator-build.txt"
-echo 'Downloading official AppImage' | tee -a "$report/setup.log"
-curl -fL --retry 3 --max-time 180 https://github.com/Vita3K/Vita3K/releases/download/continuous/Vita3K-x86_64.AppImage -o "$work/Vita3K.AppImage" 2>>"$report/setup.log" || { cat "$report/setup.log"; exit 1; }
-echo "c008a18191f6c3735e33bae73e77248237c5e3c53683de4a8857de57b586a0d8  $work/Vita3K.AppImage" | sha256sum -c -
+# The continuous tag rotates. Use the digest published by GitHub for the
+# exact official release asset, and record its build/commit for reproducibility.
+# Retry on a rotation between metadata lookup and download; never skip hashing.
+verified=0
+for attempt in 1 2 3; do
+  echo "Resolving official Vita3K release (attempt $attempt)" | tee -a "$report/setup.log"
+  if ! curl -fsSL --retry 2 --max-time 60 -H 'Accept: application/vnd.github+json' 'https://api.github.com/repos/Vita3K/Vita3K/releases/tags/continuous' -o "$report/vita3k-release.json"; then continue; fi
+  if ! python3 - "$report/vita3k-release.json" > "$report/vita3k-asset.txt" <<'PY'
+import json, re, sys
+r=json.load(open(sys.argv[1]))
+assert r["tag_name"]=="continuous" and not r["draft"]
+a=next(a for a in r["assets"] if a["name"]=="Vita3K-x86_64.AppImage")
+assert a["state"]=="uploaded"
+assert re.fullmatch(r"sha256:[0-9a-f]{64}", a["digest"])
+assert a["browser_download_url"]=="https://github.com/Vita3K/Vita3K/releases/download/continuous/Vita3K-x86_64.AppImage"
+assert int(a["size"])>1000000
+print(a["digest"].split(":")[1])
+print(a["browser_download_url"])
+print(a["size"])
+PY
+  then continue; fi
+  mapfile -t meta < "$report/vita3k-asset.txt"
+  rm -f "$work/Vita3K.AppImage"
+  if curl -fL --retry 2 --max-time 180 "${meta[1]}" -o "$work/Vita3K.AppImage" 2>>"$report/setup.log" &&
+     [[ "$(stat -c %s "$work/Vita3K.AppImage")" == "${meta[2]}" ]] &&
+     echo "${meta[0]}  $work/Vita3K.AppImage" | sha256sum -c - | tee -a "$report/setup.log"; then
+    verified=1
+    break
+  fi
+  echo 'Release download or digest mismatch; resolving metadata again' | tee -a "$report/setup.log"
+done
+[[ "$verified" == 1 ]] || { echo 'FAIL: unable to verify official Vita3K asset'; exit 1; }
+python3 - "$report/vita3k-release.json" > "$report/emulator-build.txt" <<'PY'
+import json, sys
+r=json.load(open(sys.argv[1]))
+a=next(a for a in r["assets"] if a["name"]=="Vita3K-x86_64.AppImage")
+print(r.get("body",""))
+print("asset_id:",a["id"])
+print("digest:",a["digest"])
+PY
+cat "$report/emulator-build.txt"
 chmod +x "$work/Vita3K.AppImage"
 cd "$work"
 ./Vita3K.AppImage --appimage-extract > "$report/extract.log"
