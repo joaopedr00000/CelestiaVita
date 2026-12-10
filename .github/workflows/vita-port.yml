@@ -15,9 +15,6 @@ jobs:
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
-      - name: Verify permanent user-approved LiveArea before compiling
-        working-directory: vita/livearea
-        run: sha256sum -c SHA256SUMS
       - name: Fetch pinned original engine and GL declarations
         run: |
           sudo apt-get update
@@ -66,6 +63,9 @@ jobs:
           '
       - name: Verify native executable
         run: test -s work/build/eboot.bin
+      - name: Verify permanent user-approved LiveArea before packaging
+        working-directory: vita/livearea
+        run: sha256sum -c SHA256SUMS
       - name: Package and verify installable VPK
         run: python3 vita/package.py work/upstream work/build work/dist/CelestiaVita-0.14-test.vpk
       - name: Verify packaged VPK checksum
