@@ -722,6 +722,63 @@ if 'Vita B11 bounded sprites' not in s:
     f.write_text(s)
 
 
+# B12: batch planet sphere row strips without changing vertex geometry or textures.
+f=root/'src/celengine/lodspheremesh.cpp'
+s=f.read_text()
+if 'Vita B12 joined strips' not in s:
+    s='#include "sphere_batch.h"\n#include <psp2/kernel/processmgr.h>\n#include <cstdio>\nnamespace vita { void log(const char*); }\n'+s
+    anchor='''    for (int i = 0; i < nRings; i++)
+    {
+        glDrawElements(GL_QUAD_STRIP,
+                       (nSlices + 1) * 2,
+                       GL_UNSIGNED_SHORT,
+                       indexBase + (nSlices + 1) * 2 * i);
+    }'''
+    assert anchor in s
+    s=s.replace(anchor,'''    // Vita B12 joined strips: all original triangles, one submission per patch.
+    // Only use client index arrays here; retain the legacy VBO path unchanged.
+    struct StripCache {
+        unsigned rings=0,slices=0;
+        std::vector<unsigned short> indices;
+    };
+    static StripCache strips[4];
+    static unsigned next=0;
+    static unsigned samples=0,oldCalls=0,newCalls=0;
+    static unsigned long long drawUs=0;
+    const auto started=sceKernelGetProcessTimeWide();
+    const std::vector<unsigned short>* joined=NULL;
+    if(!useVertexBuffers && nRings>0 && nSlices>0){
+        for(auto& e:strips)
+            if(e.rings==(unsigned)nRings && e.slices==(unsigned)nSlices && !e.indices.empty()){joined=&e.indices;break;}
+        if(!joined){
+            auto& e=strips[next++%4];e.rings=e.slices=0;
+            try{
+                if(vita::buildSphereStrip(nRings,nSlices,e.indices)){
+                    e.rings=nRings;e.slices=nSlices;joined=&e.indices;
+                }
+            }catch(const std::bad_alloc&){std::vector<unsigned short>().swap(e.indices);}
+        }
+    }
+    unsigned actualCalls=0;
+    if(joined){
+        glDrawElements(GL_TRIANGLE_STRIP,(GLsizei)joined->size(),GL_UNSIGNED_SHORT,joined->data());
+        actualCalls=1;
+    }else{
+        for(int i=0;i<nRings;++i){
+            glDrawElements(GL_QUAD_STRIP,(nSlices+1)*2,GL_UNSIGNED_SHORT,indexBase+(nSlices+1)*2*i);
+            ++actualCalls;
+        }
+    }
+    if(nRings>0){
+        ++samples;oldCalls+=(unsigned)nRings;newCalls+=actualCalls;
+        drawUs+=sceKernelGetProcessTimeWide()-started;
+        if(samples==240){
+            char msg[160];std::snprintf(msg,sizeof(msg),"SPHERE_BATCH patches=%u old_draws=%u actual_draws=%u submit_us=%llu",samples,oldCalls,newCalls,drawUs);vita::log(msg);
+            samples=oldCalls=newCalls=0;drawUs=0;
+        }
+    }''',1)
+    f.write_text(s)
+
 sources = []
 for directory, variable in [
     ('celutil','libcelutil_a_SOURCES'), ('celmath','libcelmath_a_SOURCES'),
