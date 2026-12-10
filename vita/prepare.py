@@ -456,7 +456,7 @@ void vitaStarTask(void* ctx,unsigned i) {
 render=root/'src/celengine/render.cpp'
 s=render.read_text()
 if 'Vita B06 render checkpoints' not in s:
-    s='#include <cstdio>\nnamespace vita { void glCheckpoint(const char*); bool traceRender(); void log(const char*); }\n'+s
+    s='#include <cstdio>\n#include <cstring>\n#include <cmath>\n#include <algorithm>\nnamespace vita { void glCheckpoint(const char*); bool traceRender(); void log(const char*); }\n'+s
     anchor='    // Translate the camera before rendering the stars'
     assert anchor in s
     s=s.replace(anchor,'    vita::glCheckpoint("deep_sky"); // Vita B06 render checkpoints\n'+anchor,1)
@@ -632,6 +632,7 @@ if 'Vita B09 mesh cache' not in s:
 f=root/'src/celengine/render.cpp'
 s=f.read_text()
 if 'Vita B11 focused DSO' not in s:
+    s='#include <cstring>\n#include <cmath>\n#include <algorithm>\n'+s
     start=s.index('    dsoDB->findVisibleDSOs(dsoRenderer,')
     end=s.index(';',start)+1
     s=s[:start]+'''    // Vita B11 focused DSO: isolate one object until native rendering is validated.
@@ -644,9 +645,20 @@ if 'Vita B11 focused DSO' not in s:
         }else vita::log("DSO_FOCUS cleared");
     }
     if(selected){
-        double d=obsPos.distanceTo(selected->getPosition())-selected->getBoundingSphereRadius();
-        dsoRenderer.process(selected,d,selected->getAbsoluteMagnitude());
-        vita::glCheckpoint("focused_dso");
+        const double centerDistance=obsPos.distanceTo(selected->getPosition());
+        const double bound=selected->getBoundingSphereRadius();
+        const bool galaxy=std::strcmp(selected->getObjTypeName(),"galaxy")==0;
+        // B16: a selected galaxy can contain the observer (Milky Way).
+        // Do not submit the external billboard model until outside its bound.
+        const bool valid=std::isfinite(centerDistance)&&std::isfinite(bound)&&bound>0.0;
+        static bool deferred=false;
+        const bool wait=!valid||(galaxy&&centerDistance<=bound);
+        if(wait!=deferred){vita::log(wait?"DSO_FOCUS deferred inside/invalid bound":"DSO_FOCUS exterior rendering resumed");deferred=wait;}
+        if(!wait){
+            const double d=std::max(1.0e-6,centerDistance-bound);
+            dsoRenderer.process(selected,d,selected->getAbsoluteMagnitude());
+            vita::glCheckpoint("focused_dso");
+        }
     }'''+s[end:]
     anchor='            if (brightness < 0)'
     # Limit changes to DSORenderer: positive finite floor for the explicitly selected target.
@@ -682,7 +694,7 @@ if 'Vita B11 bounded sprites' not in s:
     part=part.replace(anchor,'''    // Vita B11 bounded sprites
     unsigned emitted=0;
     unsigned batch=0;
-    const unsigned limit=4096;
+    const unsigned limit=4096; // bounded Vita sprite count
     for (unsigned int i = 0; i < nPoints && emitted < limit; ++i)''',1)
     anchor='        if (screenFrac < 0.1f)\n        {'
     assert anchor in part
