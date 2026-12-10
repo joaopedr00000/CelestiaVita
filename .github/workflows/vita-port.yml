@@ -26,7 +26,7 @@ jobs:
           curl -fsSL --retry 3 https://www.lua.org/ftp/lua-5.3.6.tar.gz -o work/lua.tar.gz
           echo 'fc5fd69bb8736323f026672b1b7235da613d7177e72558893a0bdcd320466d60  work/lua.tar.gz' | sha256sum -c -
           tar -xzf work/lua.tar.gz -C work
-      - name: Stage complete deep sky and solar catalogs (B16)
+      - name: Stage complete deep sky and solar catalogs (B17)
         env:
           VITA_STAR_PROFILE: compact
           VITA_DEEP_PROFILE: full
@@ -59,7 +59,7 @@ jobs:
             cmake --build work/build --parallel 4 -- -k
             arm-vita-eabi-objdump -d work/build/CMakeFiles/celestia_vita.dir/neon_lab.cpp.obj > work/build-report/neon-disassembly.txt
             grep -E "v(mul|sub|add)\\.f32[[:space:]]+q[0-9]+" work/build-report/neon-disassembly.txt
-            vita-mksfoex -d ATTRIBUTE2=12 -s TITLE_ID=CELV00001 -s APP_VER=00.16 "Celestia Vita" work/build/param.sfo
+            vita-mksfoex -d ATTRIBUTE2=12 -s TITLE_ID=CELV00001 -s APP_VER=00.17 "Celestia Vita" work/build/param.sfo
           '
       - name: Verify native executable
         run: test -s work/build/eboot.bin
@@ -67,19 +67,19 @@ jobs:
         working-directory: vita/livearea
         run: sha256sum -c SHA256SUMS
       - name: Package and verify installable VPK
-        run: python3 vita/package.py work/upstream work/build work/dist/CelestiaVita-0.16-test.vpk
+        run: python3 vita/package.py work/upstream work/build work/dist/CelestiaVita-0.17-test.vpk
       - name: Verify packaged VPK checksum
         working-directory: work/dist
-        run: sha256sum -c CelestiaVita-0.16-test.vpk.sha256
+        run: sha256sum -c CelestiaVita-0.17-test.vpk.sha256
       - name: Install emulator runtime dependencies
         run: sudo apt-get install -y xvfb xauth mesa-utils mesa-vulkan-drivers vulkan-tools libgl1-mesa-dri libegl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-xinerama0 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libasound2t64 imagemagick
       - name: Execute exact VPK in Vita3K (CPU, normal boot, planet and deep sky regression)
-        run: xvfb-run -a -s "-screen 0 1280x800x24 +extension GLX" bash vita/vita3k-smoke.sh work/dist/CelestiaVita-0.16-test.vpk work/build-report
+        run: xvfb-run -a -s "-screen 0 1280x800x24 +extension GLX" bash vita/vita3k-smoke.sh work/dist/CelestiaVita-0.17-test.vpk work/build-report
       - name: Archive VPK only after Vita3K regression passes
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: CelestiaVita-B16-hardware-test
+          name: CelestiaVita-B17-hardware-test
           path: work/dist/*
           if-no-files-found: error
       - name: Archive diagnostic evidence only
