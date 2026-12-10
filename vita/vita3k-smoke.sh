@@ -118,7 +118,7 @@ if [[ "$(basename "$vpk")" == *0.3-test* || "$(basename "$vpk")" == *0.[456789]-
     echo "FAIL: CPU mode never reached native log"; exit 1
   fi
   grep -q 'CPU LAB PASS all journeys' "$report/cpu-port.log"
-  test "$(grep -c "LAB PASS catalog" "$report/cpu-port.log")" -eq 9
+  test "$(grep -c "LAB PASS catalog" "$report/cpu-port.log")" -eq 11
   grep -q 'LAB PASS time controls' "$report/cpu-port.log"
   grep -q 'LAB PASS Moon' "$report/cpu-port.log"
   if [[ "$(basename "$vpk")" == *0.[456789]-test* || "$(basename "$vpk")" == *0.1[0-9]-test* ]]; then
@@ -227,14 +227,16 @@ if [[ "$lab" == 1 ]]; then
     sleep 1
   done
   grep -q "LAB PASS all planet journeys" "$log"
-  test "$(grep -c "LAB PASS catalog" "$log")" -eq 9
+  test "$(grep -c "LAB PASS catalog" "$log")" -eq 11
   if [[ "$(basename "$vpk")" == *0.[456789]-test* || "$(basename "$vpk")" == *0.1[0-9]-test* ]]; then
-    test "$(grep -c "^LAB PASS navigation$" "$log")" -eq 18
+    test "$(grep -c "^LAB PASS navigation$" "$log")" -eq 22
     grep -Eq "CACHE reclaimed=[1-9][0-9]*" "$log"
   else
     test "$(grep -c "^LAB PASS navigation$" "$log")" -eq 9
   fi
   grep -q "LAB PASS Moon" "$log"
+  grep -q "^LAB navigation Sol/Earth/ISS " "$log"
+  grep -q "^LAB navigation Sol/Neptune/Larissa " "$log"
   if [[ "$(basename "$vpk")" == *0.[456789]-test* || "$(basename "$vpk")" == *0.1[0-9]-test* ]]; then
     grep -q "LAB PASS packaged stellar catalog count" "$log"
     test "$(grep -c "^LAB PASS object " "$log")" -eq 8
