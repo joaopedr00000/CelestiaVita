@@ -27,6 +27,8 @@ target_include_directories(celestia_lua PUBLIC "${LUA_DIR}")
 # translation modes, keeping the Lua integer ABI identical.
 target_compile_definitions(celestia_lua PUBLIC LUA_COMPAT_5_2 LLONG_MAX=__LONG_LONG_MAX__ "LLONG_MIN=(-__LONG_LONG_MAX__-1LL)")
 add_executable(celestia_vita main.cpp platform.cpp glu_compat.cpp star_workers.cpp navigation_ui.cpp neon_lab.cpp ${CELESTIA_SOURCES})
+set(VITA_BUILD_REVISION "local" CACHE STRING "Exact source revision for diagnostics")
+target_compile_definitions(celestia_vita PRIVATE VITA_BUILD_REVISION="${VITA_BUILD_REVISION}")
 include(CheckIncludeFileCXX)
 check_include_file_cxx(byteswap.h HAVE_BYTESWAP_H)
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/config.h.in" "${CMAKE_CURRENT_BINARY_DIR}/config.h")
