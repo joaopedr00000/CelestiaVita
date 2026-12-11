@@ -390,16 +390,19 @@ void vitaStarTask(void* ctx,unsigned i) {
     static VitaStarQuery q;
     static bool checked=false,compatible=true;
     static unsigned queries=0,cacheHits=0,cacheMisses=0;
+    static unsigned cold=0,positionChanged=0,planesChanged=0,limitChanged=0,rootChanged=0;
     if(scale==10000000.0f&&!q.reference&&compatible)
     {
         // Exact key only: never approximate camera, distance or magnitude.
-        bool same=q.cacheValid&&q.cachedRoot==this&&q.cachedScale==scale
-            &&q.position.x==obsPosition.x&&q.position.y==obsPosition.y&&q.position.z==obsPosition.z
-            &&q.limit==limitingFactor;
-        for(unsigned i=0;same&&i<5;++i){
+        const bool sameRoot=q.cacheValid&&q.cachedRoot==this&&q.cachedScale==scale;
+        const bool samePosition=q.cacheValid&&q.position.x==obsPosition.x&&q.position.y==obsPosition.y&&q.position.z==obsPosition.z;
+        const bool sameLimit=q.cacheValid&&q.limit==limitingFactor;
+        bool samePlanes=q.cacheValid;
+        for(unsigned i=0;samePlanes&&i<5;++i){
             const auto& a=q.cachedPlanes[i];const auto& b=frustumPlanes[i];
-            same=a.normal.x==b.normal.x&&a.normal.y==b.normal.y&&a.normal.z==b.normal.z&&a.d==b.d;
+            samePlanes=a.normal.x==b.normal.x&&a.normal.y==b.normal.y&&a.normal.z==b.normal.z&&a.d==b.d;
         }
+        const bool same=sameRoot&&samePosition&&sameLimit&&samePlanes;
         if(same){
             ++cacheHits;
             for(unsigned i=0;i<q.jobs.size();++i)
@@ -409,7 +412,11 @@ void vitaStarTask(void* ctx,unsigned i) {
             }
             return;
         }
-        ++cacheMisses;q.cacheValid=false;
+        ++cacheMisses;
+        if(!q.cacheValid)++cold;
+        else{if(!sameRoot)++rootChanged;if(!samePosition)++positionChanged;if(!samePlanes)++planesChanged;if(!sameLimit)++limitChanged;}
+        if(cacheMisses==1||cacheMisses%120==0){char msg[200];std::snprintf(msg,sizeof(msg),"STARCACHE_INVALIDATE misses=%u cold=%u root=%u position=%u planes=%u magnitude=%u",cacheMisses,cold,rootChanged,positionChanged,planesChanged,limitChanged);vita::log(msg);}
+        q.cacheValid=false;
         q.position=obsPosition;q.planes=frustumPlanes;q.limit=limitingFactor;
         q.jobs.clear();
         const unsigned grain=vita::starJobGranularity();
