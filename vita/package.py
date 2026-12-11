@@ -68,6 +68,15 @@ with zipfile.ZipFile(output) as z:
     assert any(n.startswith("textures/lores/") and n.endswith(".dds") for n in z.namelist())
     assert not any(n.startswith(("textures/medres/","textures/hires/")) for n in z.namelist())
     assert not any(n.startswith("textures/") and n.endswith(".ctx") for n in z.namelist())
+    # B19: verify original literal material maps in the actual VPK.
+    if "content-manifest.json" in z.namelist():
+        import json
+        manifest=json.loads(z.read("content-manifest.json"))
+        materials=manifest.get("model_materials",{})
+        for entry in materials.get("restored",[]):
+            name="textures/lores/"+entry["name"]
+            assert hashlib.sha256(z.read(name)).hexdigest()==entry["sha256"], "Model material changed: "+name
+        print("Verified literal model materials:",len(materials.get("restored",[])),"unresolved:",len(materials.get("unresolved",[])))
     assert z.getinfo("loading/background.raw").file_size==512*512*3
     assert z.getinfo("loading/text.raw").file_size==1024*512*4
     assert z.getinfo("loading/menu-font.raw").file_size==512*512*4
