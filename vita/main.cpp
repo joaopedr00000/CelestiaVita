@@ -317,7 +317,9 @@ int main(){
     struct WorkerGuard { bool active; ~WorkerGuard(){if(active)vita::stopStarWorkers();} };
     // Native multicore is always attempted; CPU3 is optional and probed.
     WorkerGuard workers{true};
-    if(!vita::startStarWorkers(true))vita::log("CPUPOOL unavailable; original serial path");
+    const bool cpu3Trial=bench&&markerExists("ux0:data/CelestiaVita/bench-no-cpu3.enable");
+    if(cpu3Trial)vita::log("BENCH CPU3 disabled; three user cores remain enabled");
+    if(!vita::startStarWorkers(!cpu3Trial))vita::log("CPUPOOL unavailable; original serial path");
     const bool gpuSync=markerExists("ux0:data/CelestiaVita/gpu-sync.enable");
     vita::log(gpuSync?"DIAG GPU sync enabled (diagnostic only)":"DIAG GPU sync disabled");
     // A fresh budget per frame prevents catch-up bursts after slow frames.
@@ -372,6 +374,7 @@ int main(){
             else if(!ui.labSelect(benchCases[benchIndex],true)){char msg[160];std::snprintf(msg,sizeof(msg),"BENCH skip missing=%s",benchCases[benchIndex++]);vita::log(msg);}
             else{benchActive=true;benchBegin=frames;benchSamples.clear();char msg[160];std::snprintf(msg,sizeof(msg),"BENCH scene=%s warmup_frames=180 sample_frames=300",benchCases[benchIndex]);vita::log(msg);}
         }
+        if(benchActive&&frames-benchBegin<180)core->getSimulation()->update(0.1);
         if(lab&&!labFinished&&frames>=10){
             Simulation& sim=*core->getSimulation();
             if(travelFrame==0){
@@ -437,7 +440,7 @@ int main(){
         const uint64_t cacheStart=sceKernelGetProcessTimeWide();
         vita::glCheckpoint("swap_complete");
         if(first){vita::log("B19: first frame OK");first=false;
-            if(lab){if(!ui.selfTest()){vita::log("LAB FAIL menu/control self-test");return 9;}vita::swap();}
+            if(lab){core->draw();if(vita::freezeMenuBackground()){vita::drawFrozenMenuBackground();vita::releaseFrozenMenuBackground();vita::log("LAB MENU snapshot exercised");}else vita::log("LAB MENU snapshot fallback");if(!ui.selfTest()){vita::log("LAB FAIL menu/control self-test");return 9;}vita::swap();}
         }
         ++frames;
         if(lab&&labFinished&&!deepDone&&deepStart){
