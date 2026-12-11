@@ -10,7 +10,7 @@ export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe SDL_AUDIODRIVER=dummy QT_
 pid=""
 cleanup() {
   if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi
-  find "$work" -type f \( -iname 'Vita3K.log' -o -name port.log -o -name port-prev.log -o -name 'B20-*.log' \) -exec cp {} "$report/" \; || true
+  find "$work" -type f \( -iname 'Vita3K.log' -o -name port.log -o -name port-prev.log -o -name 'B21-*.log' \) -exec cp {} "$report/" \; || true
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -155,7 +155,7 @@ if [[ "$lab" == 1 ]]; then
   test -s "$vitafs/ux0/app/CELV00001/eboot.bin"
   for boot in 1 2; do
     rm -f "$native_dir/port.log"
-    if [[ "$(basename "$vpk")" == *0.20-test* ]]; then
+    if [[ "$(basename "$vpk")" == *0.21-test* ]]; then
       printf "OLD B18 sentinel boot %s\n" "$boot" > "$native_dir/port.log"
     fi
     "$emu" --frontend sdl --backend-renderer Vulkan --installed-path CELV00001 > "$report/normal-boot-$boot-emulator.log" 2>&1 &
@@ -200,12 +200,12 @@ if [[ "$lab" == 1 ]]; then
       ! grep -q 'CPUPOOL serial comparison FAIL' "$native_dir/port.log"
     fi
     import -window root "$report/normal-boot-$boot.png"
-    if [[ "$(basename "$vpk")" == *0.20-test* ]]; then
-      grep -q '^LOG_SESSION build=B20 file=' "$native_dir/port.log"
-      grep -q '^=== Celestia Vita B20 startup ===' "$native_dir/port.log"
+    if [[ "$(basename "$vpk")" == *0.21-test* ]]; then
+      grep -q '^LOG_SESSION build=B21 file=' "$native_dir/port.log"
+      grep -q '^=== Celestia Vita B21 startup ===' "$native_dir/port.log"
       grep -q "^LOG_REVISION ${GITHUB_SHA:-local}$" "$native_dir/port.log"
-      session_path="$(sed -n 's/^LOG_SESSION build=B20 file=ux0:data\/CelestiaVita\/\([^ ]*\) .*/\1/p' "$native_dir/port.log" | head -1)"
-      [[ "$session_path" == B20-*.log && -s "$native_dir/$session_path" ]]
+      session_path="$(sed -n 's/^LOG_SESSION build=B21 file=ux0:data\/CelestiaVita\/\([^ ]*\) .*/\1/p' "$native_dir/port.log" | head -1)"
+      [[ "$session_path" == B21-*.log && -s "$native_dir/$session_path" ]]
       # Do not freeze the emulator halfway through writing the two sinks.
       matched=0
       for attempt in $(seq 1 20); do
@@ -221,7 +221,7 @@ if [[ "$lab" == 1 ]]; then
       if [[ "$boot" == 2 ]]; then
         ! cmp -s "$report/normal-boot-1-session-name.txt" "$report/normal-boot-2-session-name.txt"
       fi
-      echo "PASS: stale log rotated, fresh unique B20 session and matching mirror"
+      echo "PASS: stale log rotated, fresh unique B21 session and matching mirror"
     fi
     cp "$native_dir/port.log" "$report/normal-boot-$boot-port.log"
     kill "$pid" 2>/dev/null || true
@@ -266,12 +266,14 @@ if [[ "$lab" == 1 ]]; then
   grep -q '^CPUPOOL_WAIT ' "$log"
   grep -q '^TEXTURE_TIMING ' "$log"
   grep -q '^RENDER_STAGE ' "$log"
-  if [[ "$(basename "$vpk")" == *0.19-test* || "$(basename "$vpk")" == *0.20-test* ]]; then
+  if [[ "$(basename "$vpk")" == *0.19-test* || "$(basename "$vpk")" == *0.21-test* ]]; then
     grep -q '^CPUPOOL_WAKE ' "$log"
+    grep -q '^CPUPOOL_ADAPT ' "$log"
+    grep -Eq '^MODEL_(GROUP_)?BATCH ' "$log"
     grep -q '^MODEL_STATS ' "$log"
     ! grep -q '^MODEL_DRAW ' "$log"
     grep -q '^LAB MENU snapshot ' "$log"
-    if [[ "$(basename "$vpk")" == *0.20-test* ]]; then grep -q '^LAB PASS current session log viewer' "$log"; fi
+    if [[ "$(basename "$vpk")" == *0.21-test* ]]; then grep -q '^LAB PASS current session log viewer' "$log"; fi
     ! grep -Eq 'TEXTURE missing_or_invalid textures/lores/(isspanel|isssolar|issrad)\\.jpg' "$log"
   fi
   grep -q "^LAB navigation Sol/Earth/ISS " "$log"
