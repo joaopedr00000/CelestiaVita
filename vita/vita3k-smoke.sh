@@ -11,7 +11,7 @@ export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe SDL_AUDIODRIVER=dummy QT_
 pid=""
 cleanup() {
   if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi
-  find "$work" -type f \( -iname 'Vita3K.log' -o -name port.log -o -name port-prev.log -o -name 'B21-*.log' \) -exec cp {} "$report/" \; || true
+  find "$work" -type f \( -iname 'Vita3K.log' -o -name port.log -o -name port-prev.log -o -name 'B22-*.log' \) -exec cp {} "$report/" \; || true
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -158,7 +158,7 @@ if [[ "$lab" == 1 ]]; then
   test -s "$vitafs/ux0/app/CELV00001/eboot.bin"
   for boot in 1 2; do
     rm -f "$native_dir/port.log"
-    if [[ "$(basename "$vpk")" == *0.21-test* ]]; then
+    if [[ "$(basename "$vpk")" == *0.22-test* ]]; then
       printf "OLD B18 sentinel boot %s\n" "$boot" > "$native_dir/port.log"
     fi
     "$emu" --frontend sdl --backend-renderer Vulkan --installed-path CELV00001 > "$report/normal-boot-$boot-emulator.log" 2>&1 &
@@ -203,12 +203,12 @@ if [[ "$lab" == 1 ]]; then
       ! grep -q 'CPUPOOL serial comparison FAIL' "$native_dir/port.log"
     fi
     import -window root "$report/normal-boot-$boot.png"
-    if [[ "$(basename "$vpk")" == *0.21-test* ]]; then
-      grep -q '^LOG_SESSION build=B21 file=' "$native_dir/port.log"
-      grep -q '^=== Celestia Vita B21 startup ===' "$native_dir/port.log"
+    if [[ "$(basename "$vpk")" == *0.22-test* ]]; then
+      grep -q '^LOG_SESSION build=B22 file=' "$native_dir/port.log"
+      grep -q '^=== Celestia Vita B22 startup ===' "$native_dir/port.log"
       grep -q "^LOG_REVISION ${GITHUB_SHA:-local}$" "$native_dir/port.log"
-      session_path="$(sed -n 's/^LOG_SESSION build=B21 file=ux0:data\/CelestiaVita\/\([^ ]*\) .*/\1/p' "$native_dir/port.log" | head -1)"
-      [[ "$session_path" == B21-*.log && -s "$native_dir/$session_path" ]]
+      session_path="$(sed -n 's/^LOG_SESSION build=B22 file=ux0:data\/CelestiaVita\/\([^ ]*\) .*/\1/p' "$native_dir/port.log" | head -1)"
+      [[ "$session_path" == B22-*.log && -s "$native_dir/$session_path" ]]
       # Do not freeze the emulator halfway through writing the two sinks.
       matched=0
       for attempt in $(seq 1 20); do
@@ -224,7 +224,7 @@ if [[ "$lab" == 1 ]]; then
       if [[ "$boot" == 2 ]]; then
         ! cmp -s "$report/normal-boot-1-session-name.txt" "$report/normal-boot-2-session-name.txt"
       fi
-      echo "PASS: stale log rotated, fresh unique B21 session and matching mirror"
+      echo "PASS: stale log rotated, fresh unique B22 session and matching mirror"
     fi
     cp "$native_dir/port.log" "$report/normal-boot-$boot-port.log"
     kill "$pid" 2>/dev/null || true
@@ -259,9 +259,9 @@ if [[ "$lab" == 1 ]]; then
   test "$(grep -c "LAB PASS catalog" "$log")" -eq 12
   if [[ "$(basename "$vpk")" == *0.[456789]-test* || "$(basename "$vpk")" == *0.[12][0-9]-test* ]]; then
     expected_journeys=22
-    if [[ "$(basename "$vpk")" == *0.21-test* ]]; then
+    if [[ "$(basename "$vpk")" == *0.22-test* ]]; then
       expected_journeys=24
-      # B21 adds Hubble to the eleven previous targets, two visits each.
+      # B22 adds Hubble to the eleven previous targets, two visits each.
       for target in Mercury Venus Earth Mars Jupiter Saturn Uranus Neptune Pluto Earth/ISS Earth/Hubble Neptune/Larissa; do
         count="$(grep -Fc "LAB navigation Sol/$target distance_km=" "$log" || true)"
         [[ "$count" == 2 ]] || { echo "FAIL: Sol/$target expected two visits, got $count"; cat "$log"; exit 1; }
@@ -280,14 +280,95 @@ if [[ "$lab" == 1 ]]; then
   grep -q '^CPUPOOL_WAIT ' "$log"
   grep -q '^TEXTURE_TIMING ' "$log"
   grep -q '^RENDER_STAGE ' "$log"
-  if [[ "$(basename "$vpk")" == *0.19-test* || "$(basename "$vpk")" == *0.21-test* ]]; then
+  if [[ "$(basename "$vpk")" == *0.19-test* || "$(basename "$vpk")" == *0.22-test* ]]; then
     grep -q '^CPUPOOL_WAKE ' "$log"
     grep -q '^CPUPOOL_ADAPT ' "$log"
     grep -Eq '^MODEL_(GROUP_)?BATCH ' "$log"
+    grep -q '^HUBBLE_MODEL offline' "$log"
+    grep -q '^HUBBLE_GEOMETRY vertices=22177 primitives=23959 materials=20' "$log"
+    grep -q '^HUBBLE_GROUPS count=20
     grep -q '^MODEL_STATS ' "$log"
     ! grep -q '^MODEL_DRAW ' "$log"
     grep -q '^LAB MENU snapshot ' "$log"
-    if [[ "$(basename "$vpk")" == *0.21-test* ]]; then grep -q '^LAB PASS current session log viewer' "$log"; fi
+    if [[ "$(basename "$vpk")" == *0.22-test* ]]; then grep -q '^LAB PASS current session log viewer' "$log"; fi
+    ! grep -Eq 'TEXTURE missing_or_invalid textures/lores/(isspanel|isssolar|issrad)\\.jpg' "$log"
+  fi
+  grep -q "^LAB navigation Sol/Earth/ISS " "$log"
+  grep -q "^LAB navigation Sol/Earth/Hubble " "$log"
+  grep -q "^LAB navigation Sol/Neptune/Larissa " "$log"
+  if [[ "$(basename "$vpk")" == *0.[456789]-test* || "$(basename "$vpk")" == *0.[12][0-9]-test* ]]; then
+    grep -q "LAB PASS packaged stellar catalog count" "$log"
+    test "$(grep -c "^LAB PASS object " "$log")" -eq 8
+  fi
+  if [[ "$(basename "$vpk")" == *0.[89]-test* || "$(basename "$vpk")" == *0.[12][0-9]-test* ]]; then
+    grep -q "LAB PASS pause menu state" "$log"
+    grep -q "LAB PASS right stick zoom" "$log"
+    grep -q "^STAR_GLOW BuildGaussianGlareTexture RGBA8 no_mips" "$log"
+    if [[ "$(basename "$vpk")" == *0.9-test* || "$(basename "$vpk")" == *0.[12][0-9]-test* ]]; then
+      grep -q "^NEON validation PASS" "$log"
+      grep -q "^NEON bench " "$log"
+    fi
+  fi
+  grep -q "LAB PASS time controls" "$log"
+  import -window root "$report/last-planet.png"
+  if [[ "$(basename "$vpk")" == *0.[12][0-9]-test* ]]; then
+    names=(milky-way andromeda m13 m44 m45 return-earth)
+    for idx in 0 1 2 3 4 5; do
+      ready=0
+      for i in $(seq 1 180); do
+        kill -0 "$pid" 2>/dev/null || { cat "$log"; exit 1; }
+        if grep -Eq 'LAB FAIL|FATAL:|GL_ERROR|std::bad_alloc|unknown C\+\+ exception' "$log"; then cat "$log"; exit 1; fi
+        if grep -q "^LAB DSO READY index=$idx " "$log"; then
+          if grep -q "^LAB PASS DSO index=$idx " "$log"; then echo "FAIL: missed screenshot for $idx"; exit 1; fi
+          import -window root "$report/dso-${names[$idx]}.png"
+          ready=1; break
+        fi
+        sleep 1
+      done
+      [[ "$ready" == 1 ]] || { cat "$log"; echo "FAIL: DSO scene $idx never arrived"; exit 1; }
+    done
+    for i in $(seq 1 180); do
+      kill -0 "$pid" 2>/dev/null || { cat "$log"; exit 1; }
+      if grep -q 'LAB FAIL' "$log"; then cat "$log"; exit 1; fi
+      if grep -q 'LAB PASS all deep sky journeys and return Earth' "$log"; then break; fi
+      sleep 1
+    done
+    grep -q 'LAB PASS all deep sky journeys and return Earth' "$log"
+    test "$(grep -c '^LAB PASS DSO index=' "$log")" -eq 6
+    grep -q '^DSO_CATALOG loaded=.*milky_way=1' "$log"
+    grep -q '^NAV selected Via lactea' "$log"
+    if [[ "$(basename "$vpk")" == *0.[12][0-9]-test* ]]; then
+      grep -q "^LAB PASS real time synchronization" "$log"
+      grep -q "^LAB PASS illuminated tracking" "$log"
+      if [[ "$(basename "$vpk")" == *0.[12][0-9]-test* ]]; then grep -q "^LAB PASS omitted star archive lookup" "$log"; fi
+    fi
+    if [[ "$(basename "$vpk")" == *0.[12][0-9]-test* ]]; then
+      awk '/^SPHERE_BATCH / {for(i=1;i<=NF;i++){split($i,a,"=");if(a[1]=="old_draws")old+=a[2];if(a[1]=="actual_draws")actual+=a[2]}} END{exit !(actual>0 && actual<old)}' "$log"
+    fi
+    ! grep -Eq 'GL_ERROR|LAB FAIL|FATAL:|std::bad_alloc|unknown C\+\+ exception|CPUPOOL serial comparison FAIL' "$log"
+    echo "PASS: five deep sky journeys, sprite submission, screenshots, return to Earth" | tee "$report/dso-result.txt"
+  fi
+  before="$(grep -c "^HEARTBEAT" "$log" || true)"
+fi
+# Keep the exact same session alive, without treating emulator liveness alone as success.
+for i in $(seq 1 30); do kill -0 "$pid" 2>/dev/null || { echo 'FAIL: emulator exited during soak'; exit 1; }; sleep 1; done
+import -window root "$report/after-soak.png"
+if [[ "$lab" == 1 ]]; then
+  after="$(grep -c "^HEARTBEAT" "$log" || true)"
+  [[ "$after" -gt "$before" ]] || { echo "FAIL: native frame counter stalled"; exit 1; }
+  ! grep -q "LAB FAIL" "$log"
+  echo "PASS: catalog, time, required journeys and advancing frames" | tee "$report/regression-result.txt"
+fi
+cp "$log" "$report/port.log"
+! grep -Eq "GL_ERROR|LAB FAIL|FATAL:|std::bad_alloc|CPUPOOL serial comparison FAIL" "$log"
+printf 'PASS: native first-frame marker and 30-second process survival\nNOT FULLY TESTED: manual input, visual correctness, physical Vita stability\n' | tee "$report/result.txt"
+ "$log"
+    grep -q '^HUBBLE_DRAW_STATS ' "$log"
+    grep -q '^PERF_TAIL ' "$log"
+    grep -q '^MODEL_STATS ' "$log"
+    ! grep -q '^MODEL_DRAW ' "$log"
+    grep -q '^LAB MENU snapshot ' "$log"
+    if [[ "$(basename "$vpk")" == *0.22-test* ]]; then grep -q '^LAB PASS current session log viewer' "$log"; fi
     ! grep -Eq 'TEXTURE missing_or_invalid textures/lores/(isspanel|isssolar|issrad)\\.jpg' "$log"
   fi
   grep -q "^LAB navigation Sol/Earth/ISS " "$log"
