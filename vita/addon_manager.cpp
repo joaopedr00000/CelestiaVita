@@ -189,20 +189,32 @@ std::string cacheKey(const std::string& s){
     std::string key;const char* hex="0123456789abcdef";for(unsigned i=0;i<n;++i){key+=hex[hash[i]>>4];key+=hex[hash[i]&15];}return key;
 }
 std::string readBounded(const std::string& path,size_t limit){
-    std::ifstream in(path.c_str(),std::ios::binary);if(!in)return {};
+    std::ifstream in(path.c_str(),std::ios::binary);if(!in){in.clear();in.open((path+".old").c_str(),std::ios::binary);if(!in)return {};}
     std::string s;char b[8192];while(in){in.read(b,sizeof(b));auto n=in.gcount();if(n<0||size_t(n)>limit-s.size())return {};s.append(b,size_t(n));}return s;
 }
 void writeAtomic(const std::string& path,const std::string& value){
     std::string temp=path+".part";FILE* f=std::fopen(temp.c_str(),"wb");if(!f)throw std::runtime_error("Storage unavailable");
     bool ok=std::fwrite(value.data(),1,value.size(),f)==value.size();if(std::fclose(f)!=0)ok=false;
-    if(!ok||sceIoRename(temp.c_str(),path.c_str())<0){unlink(temp.c_str());throw std::runtime_error("Cache write failed");}
+    if(!ok){unlink(temp.c_str());throw std::runtime_error("Cache write failed");}
+    const std::string backup=path+".old";unlink(backup.c_str());
+    const bool previous=exists(path);
+    if(previous&&sceIoRename(path.c_str(),backup.c_str())<0){unlink(temp.c_str());throw std::runtime_error("Cache backup failed");}
+    if(sceIoRename(temp.c_str(),path.c_str())<0){if(previous)sceIoRename(backup.c_str(),path.c_str());unlink(temp.c_str());throw std::runtime_error("Cache write failed");}
+    unlink(backup.c_str());
 }
 std::string bodyRequest(const std::string& url,Sink base,unsigned limit){
     base.body.clear();base.file=nullptr;base.count=0;base.limit=limit;base.bytes->store(0);base.total->store(0);get(url,base);return base.body;
 }
+void pruneOnlineCache(const std::string& keep){
+    struct Entry{std::string path;uint64_t size;time_t time;};std::vector<Entry> entries;uint64_t total=0;
+    DIR* dir=opendir(onlineCache.c_str());if(!dir)return;
+    while(auto* e=readdir(dir)){std::string name=e->d_name;if(name.size()<68)continue;auto ext=name.substr(64);if(ext!=".cache"&&ext!=".png"&&ext!=".jpg")continue;std::string p=onlineCache+"/"+name;struct stat st{};if(stat(p.c_str(),&st)!=0||!S_ISREG(st.st_mode))continue;entries.push_back({p,static_cast<uint64_t>(st.st_size),st.st_mtime});total+=st.st_size;}
+    closedir(dir);std::sort(entries.begin(),entries.end(),[](const Entry& a,const Entry& b){return a.time<b.time;});
+    for(auto& e:entries){if(total<=24u*1024*1024)break;if(e.path!=keep&&unlink(e.path.c_str())==0)total-=e.size;}
+}
 std::string fetchCached(const std::string& url,Sink s,unsigned limit,bool online,bool& cached){
     directory(onlineCache);const auto file=onlineCache+"/"+cacheKey(url)+".cache";
-    try{if(!online)throw std::runtime_error("Offline");auto b=bodyRequest(url,s,limit);if(s.cancel->load())throw std::runtime_error("Cancelled");writeAtomic(file,b);return b;}
+    try{if(!online)throw std::runtime_error("Offline");auto b=bodyRequest(url,s,limit);if(s.cancel->load())throw std::runtime_error("Cancelled");writeAtomic(file,b);pruneOnlineCache(file);return b;}
     catch(...){if(s.cancel->load())throw;auto b=readBounded(file,limit);if(b.empty())throw;cached=true;return b;}
 }
 picojson::value json(const std::string& body){picojson::value v;auto e=picojson::parse(v,body);if(!e.empty())throw std::runtime_error("Invalid JSON");return v;}
@@ -235,7 +247,7 @@ bool smallImage(const std::string& b,bool& png){
 std::string imageFor(const picojson::value& v,Sink s,bool online,bool& cached,std::vector<std::string>& rows){
     auto url=stringValue(member(member(v,"thumbnail"),"source"));
     auto original=stringValue(member(member(v,"originalimage"),"source"));
-    if(url.compare(0,28,"https://upload.wikimedia.org/")!=0||original.compare(0,38,"https://upload.wikimedia.org/wikipedia/")!=0)return {};
+    if(url.find("https://upload.wikimedia.org/")!=0||original.find("https://upload.wikimedia.org/wikipedia/")!=0)return {};
     auto slash=original.rfind('/');if(slash==std::string::npos)return {};
     auto filename=original.substr(slash+1);if(filename.empty()||filename.size()>300)return {};
     // Only Wikimedia Commons images with an explicit license and author.
@@ -248,7 +260,7 @@ std::string imageFor(const picojson::value& v,Sink s,bool online,bool& cached,st
         auto lic=stringValue(member(member(ext,"LicenseShortName"),"value")),artist=plain(stringValue(member(member(ext,"Artist"),"value")));
         if(lic.empty()||artist.empty())continue;
         auto b=fetchCached(url,s,512*1024,online,cached);bool png=false;if(!smallImage(b,png))return {};
-        auto path=onlineCache+"/"+cacheKey(url)+(png?".png":".jpg");writeAtomic(path,b);
+        auto path=onlineCache+"/"+cacheKey(url)+(png?".png":".jpg");writeAtomic(path,b);pruneOnlineCache(path);
         wrap(rows,"Image: "+artist+" / "+lic);wrap(rows,"Commons: "+filename);return path;
     }return {};
 }
@@ -289,17 +301,58 @@ void updateVoyager(Sink s,bool online,bool& cached,std::vector<std::string>& row
     }catch(...){clearTree(st);throw;}
 }
 // Small-body datasets are stored separately; no arbitrary upstream SSC is executed.
-void readSmallBodies(const picojson::value& v,std::vector<std::string>& rows){
+bool safeBodyName(const std::string& x){
+    if(x.empty()||x.size()>64)return false;
+    for(unsigned char c:x)if(!std::isalnum(c)&&c!=' '&&c!='-'&&c!='.'&&c!='+'&&c!='\''&&c!='('&&c!=')')return false;
+    return true;
+}
+bool safeBodyId(const std::string& x){return !x.empty()&&x.size()<=16&&std::all_of(x.begin(),x.end(),[](char c){return c>='0'&&c<='9';});}
+bool newerRelease(std::string tag){
+    if(!tag.empty()&&(tag[0]=='v'||tag[0]=='V'))tag.erase(0,1);
+    auto fields=splitComma("");(void)fields;
+    unsigned major=0,minor=0,patch=0;char tail=0;
+    int n=std::sscanf(tag.c_str(),"%u.%u.%u%c",&major,&minor,&patch,&tail);
+    if(n<2||n>3||tag.find('-')!=std::string::npos||tag.find('+')!=std::string::npos)return false;
+    return major>0||(major==0&&(minor>29||(minor==29&&patch>0)));
+}
+void readSmallBodies(const picojson::value& v,std::vector<std::string>& rows,std::vector<SmallBody>& bodies,bool comet){
     const auto& list=member(v,"data"),fields=member(v,"fields");
     if(!list.is<picojson::array>()||!fields.is<picojson::array>())throw std::runtime_error("Invalid SBDB response");
-    const auto& keys=fields.get<picojson::array>();if(keys.size()!=6||stringValue(keys[0])!="full_name"||stringValue(keys[1])!="a"||stringValue(keys[2])!="e"||stringValue(keys[3])!="i"||stringValue(keys[4])!="epoch"||stringValue(keys[5])!="diameter")throw std::runtime_error("Unexpected SBDB columns");
-    for(const auto& entry:list.get<picojson::array>()){if(!entry.is<picojson::array>())continue;const auto& e=entry.get<picojson::array>();if(e.size()!=6)continue;rows.push_back(plain(stringValue(e[0])));wrap(rows,"a="+numberText(e[1])+" AU  e="+numberText(e[2])+"  i="+numberText(e[3])+" deg  diameter="+numberText(e[5])+" km");if(rows.size()>150)break;}
+    const char* expected[]={"spkid","name","pdes","full_name","a","e","i","om","w","ma","per_y","epoch","diameter","equinox"};
+    const auto& keys=fields.get<picojson::array>();if(keys.size()!=14)throw std::runtime_error("Unexpected SBDB columns");
+    for(unsigned i=0;i<14;++i)if(stringValue(keys[i])!=expected[i])throw std::runtime_error("Unexpected SBDB columns");
+    std::set<std::string> seen;
+    for(const auto& entry:list.get<picojson::array>()){
+        if(!entry.is<picojson::array>())continue;const auto& v=entry.get<picojson::array>();if(v.size()!=14)continue;
+        SmallBody b;b.id=stringValue(v[0]);b.name=stringValue(v[1]);b.designation=stringValue(v[2]);b.fullName=stringValue(v[3]);b.comet=comet;
+        if(b.name.empty())b.name=b.designation;
+        b.a=number(v[4]);b.e=number(v[5]);b.i=number(v[6]);b.node=number(v[7]);b.arg=number(v[8]);b.mean=number(v[9]);b.period=number(v[10]);b.epoch=number(v[11]);b.diameter=number(v[12]);
+        rows.push_back(plain(b.fullName));wrap(rows,"a="+numberText(v[4])+" AU  e="+numberText(v[5])+"  i="+numberText(v[6])+" deg  diameter="+numberText(v[12])+" km");
+        // Only complete elliptic J2000 elements with measured diameter are eligible.
+        const double values[]={b.a,b.e,b.i,b.node,b.arg,b.mean,b.period,b.epoch,b.diameter};
+        bool finite=true;for(double x:values)if(!std::isfinite(x))finite=false;
+        if(finite&&safeBodyId(b.id)&&safeBodyName(b.name)&&stringValue(v[13])=="J2000"&&b.a>0&&b.a<10000&&b.e>=0&&b.e<1&&b.i>=0&&b.i<=180&&std::abs(b.node)<=360&&std::abs(b.arg)<=360&&std::abs(b.mean)<=360&&b.period>0&&b.period<1000000&&b.epoch>2400000&&b.epoch<2600000&&b.diameter>0&&b.diameter<3000&&seen.insert(b.id).second)bodies.push_back(b);
+        if(rows.size()>150)break;
+    }
     if(rows.empty())throw std::runtime_error("Empty SBDB result");
+    rows.push_back("NASA/JPL SBDB: "+std::to_string(bodies.size())+" compatible orbits; osculating approximation");
 }
 
 }
 AddonManager::~AddonManager(){cancel();if(thread>=0){sceKernelWaitThreadEnd(thread,nullptr,nullptr);sceKernelDeleteThread(thread);}}
-std::vector<std::string> AddonManager::extraDirectories(){directory(root);directory(extras);std::vector<std::string> dirs{extras};if(exists(root+"/jpl-ephemeris/voyager-update.ssc"))dirs.push_back(root+"/jpl-ephemeris");else if(exists(root+"/jpl-backup/voyager-update.ssc"))dirs.push_back(root+"/jpl-backup");return dirs;}
+std::vector<std::string> AddonManager::extraDirectories(){directory(root);directory(extras);std::vector<std::string> dirs{extras};if(exists(root+"/jpl-small-bodies"))dirs.push_back(root+"/jpl-small-bodies");if(exists(root+"/jpl-ephemeris/voyager-update.ssc"))dirs.push_back(root+"/jpl-ephemeris");else if(exists(root+"/jpl-backup/voyager-update.ssc"))dirs.push_back(root+"/jpl-backup");return dirs;}
+bool AddonManager::smallBodyInstalled(const std::string& id)const{return safeBodyId(id)&&exists(root+"/jpl-small-bodies/"+id+".ssc");}
+unsigned AddonManager::importSmallBodies(const std::vector<std::string>& allowed){
+    if(busy())return 0;
+    const auto folder=root+"/jpl-small-bodies";directory(folder);
+    unsigned files=0;DIR* dir=opendir(folder.c_str());if(dir){while(auto* e=readdir(dir)){std::string n=e->d_name;if(n.size()>4&&n.substr(n.size()-4)==".ssc")++files;}closedir(dir);}
+    unsigned count=0;std::set<std::string> names;
+    for(const auto& b:bodies){if(std::find(allowed.begin(),allowed.end(),b.id)==allowed.end()||!names.insert(lower(b.name)).second)continue;
+        const bool existing=smallBodyInstalled(b.id);if(!existing&&files>=256)continue;
+        std::ostringstream s;s<<std::setprecision(16)<<"# NASA/JPL SBDB, osculating J2000 elements, spherical visual approximation\n\""<<b.name<<"\" \"Sol\"\n{\n Class \""<<(b.comet?"comet":"asteroid")<<"\"\n Radius "<<b.diameter/2<<"\n EllipticalOrbit {\n SemiMajorAxis "<<b.a<<"\n Eccentricity "<<b.e<<"\n Inclination "<<b.i<<"\n AscendingNode "<<b.node<<"\n ArgOfPericenter "<<b.arg<<"\n MeanAnomaly "<<b.mean<<"\n Period "<<b.period<<"\n Epoch "<<b.epoch<<"\n }\n InfoURL \"https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr="<<b.id<<"\"\n}\n";
+        writeAtomic(folder+"/"+b.id+".ssc",s.str());if(!existing)++files;++count;
+    }return count;
+}
 bool AddonManager::installed(const std::string& id)const{return addonIdValid(id)&&exists(extras+"/"+lower(id));}
 bool AddonManager::start(Job job,const std::string& id,const std::string& language){
     if(active!=Idle)return false;requestId=id;lang=language;failure.clear();success=false;done.store(false);cancelled.store(false);bytes.store(0);expected.store(0);
@@ -321,7 +374,7 @@ void AddonManager::run(){
             if(!addonIdValid(requestId))throw std::runtime_error("Invalid add-on ID");
             selected=parseItem(fetchCached("https://celestia.mobi/api/2/resource/item?lang="+lang+"&item="+requestId,s,256*1024,online,cacheUsed),requestId);
         }else if(active==Wiki||active==News||active==Exoplanets||active==Asteroids||active==Comets||active==Trajectories||active==UpdateCheck||active==UpdateDownload){
-            content.clear();photoFile.clear();
+            content.clear();photoFile.clear();bodies.clear();
             if(active==Wiki){
                 std::string wikiLang=lang=="pt_BR"?"pt":lang;auto name=requestId;
                 if(wikiLang=="pt"){static const std::map<std::string,std::string> names={{"Earth","Terra"},{"Moon","Lua"},{"Sun","Sol"},{"Mercury","Mercúrio"},{"Venus","Vênus"},{"Mars","Marte"},{"Jupiter","Júpiter"},{"Saturn","Saturno"},{"Uranus","Urano"},{"Neptune","Netuno"},{"Pluto","Plutão"}};auto it=names.find(name);if(it!=names.end())name=it->second;}
@@ -335,10 +388,10 @@ void AddonManager::run(){
                 auto query="select top 80 pl_name,hostname,pl_orbper,pl_rade,disc_year from pscomppars order by disc_year desc,pl_name";auto v=json(fetchCached("https://exoplanetarchive.ipac.caltech.edu/TAP/sync?query="+encode(query)+"&format=json",s,512*1024,online,cacheUsed));if(!v.is<picojson::array>())throw std::runtime_error("Invalid exoplanet response");
                 for(const auto& item:v.get<picojson::array>()){auto name=stringValue(member(item,"pl_name"));if(name.empty())continue;content.push_back(name+" / "+stringValue(member(item,"hostname")));wrap(content,"Period: "+numberText(member(item,"pl_orbper"))+" d; Radius: "+numberText(member(item,"pl_rade"))+" Earth radii; Discovery: "+numberText(member(item,"disc_year")));if(content.size()>150)break;}if(content.empty())throw std::runtime_error("No exoplanets received");content.push_back("NASA Exoplanet Archive (information only)");
             }else if(active==Asteroids||active==Comets){
-                auto kind=active==Asteroids?"a":"c";auto v=json(fetchCached(std::string("https://ssd-api.jpl.nasa.gov/sbdb_query.api?fields=full_name,a,e,i,epoch,diameter&sb-kind=")+kind+"&limit=60&sort=-epoch",s,512*1024,online,cacheUsed));readSmallBodies(v,content);content.push_back("NASA/JPL SBDB (information only)");
+                auto kind=active==Asteroids?"a":"c";const std::string filter="{\"AND\":[\"diameter|DF\",\"e|LT|1\"]}";auto v=json(fetchCached(std::string("https://ssd-api.jpl.nasa.gov/sbdb_query.api?fields=spkid,name,pdes,full_name,a,e,i,om,w,ma,per_y,epoch,diameter,equinox&sb-kind=")+kind+"&limit=60&sort=-soln_date&full-prec=true&sb-cdata="+encode(filter),s,512*1024,online,cacheUsed));readSmallBodies(v,content,bodies,active==Comets);
             }else if(active==Trajectories){updateVoyager(s,online,cacheUsed,content);
             }else if(active==UpdateCheck){
-                releaseUrl.clear();releaseDigest.clear();auto v=json(fetchCached("https://api.github.com/repos/joaopedr00000/CelestiaVita/releases/latest",s,512*1024,online,cacheUsed));auto tag=stringValue(member(v,"tag_name"));if(tag.empty())throw std::runtime_error("No public release available");content.push_back("Latest public release: "+tag);wrap(content,plain(stringValue(member(v,"name"))));const auto& assets=member(v,"assets");if(assets.is<picojson::array>()){for(const auto& asset:assets.get<picojson::array>()){auto name=stringValue(member(asset,"name")),url=stringValue(member(asset,"browser_download_url")),digest=stringValue(member(asset,"digest"));if(name.size()>4&&name.substr(name.size()-4)==".vpk"&&url.compare(0,63,"https://github.com/joaopedr00000/CelestiaVita/releases/download/")==0&&digest.compare(0,7,"sha256:")==0&&digest.size()==71){releaseUrl=url;releaseDigest=digest.substr(7);break;}}}content.push_back(releaseUrl.empty()?"No verified VPK asset":"Verified VPK available for download");
+                releaseUrl.clear();releaseDigest.clear();auto v=json(fetchCached("https://api.github.com/repos/joaopedr00000/CelestiaVita/releases/latest",s,512*1024,online,cacheUsed));auto tag=stringValue(member(v,"tag_name"));if(tag.empty())throw std::runtime_error("No public release available");content.push_back("Latest public release: "+tag);wrap(content,plain(stringValue(member(v,"name"))));if(!newerRelease(tag)){content.push_back("Current or older version; no update needed");success=true;return;}const auto& assets=member(v,"assets");if(assets.is<picojson::array>()){for(const auto& asset:assets.get<picojson::array>()){auto name=stringValue(member(asset,"name")),url=stringValue(member(asset,"browser_download_url")),digest=stringValue(member(asset,"digest"));if(name.size()>4&&name.substr(name.size()-4)==".vpk"&&url.find("https://github.com/joaopedr00000/CelestiaVita/releases/download/")==0&&digest.compare(0,7,"sha256:")==0&&digest.size()==71){releaseUrl=url;releaseDigest=digest.substr(7);break;}}}content.push_back(releaseUrl.empty()?"No verified VPK asset":"Verified VPK available for download");
             }else if(active==UpdateDownload){
                 if(releaseUrl.empty()||releaseDigest.size()!=64)throw std::runtime_error("No verified release selected");s.limit=300u*1024*1024;std::string temp=root+"/update.vpk.part";unlink(temp.c_str());s.file=std::fopen(temp.c_str(),"wb");if(!s.file)throw std::runtime_error("Cannot write update");try{get(releaseUrl,s);}catch(...){std::fclose(s.file);unlink(temp.c_str());throw;}if(std::fclose(s.file)!=0){unlink(temp.c_str());throw std::runtime_error("Update write failed");}try{verifyChecksum(temp,releaseDigest);if(cancelled.load())throw std::runtime_error("Cancelled");if(sceIoRename(temp.c_str(),(root+"/update.vpk").c_str())<0)throw std::runtime_error("Cannot save update");}catch(...){unlink(temp.c_str());throw;}content.push_back("Verified update saved:");content.push_back("ux0:data/CelestiaVita/update.vpk");content.push_back("Install with VitaShell when ready");
             }

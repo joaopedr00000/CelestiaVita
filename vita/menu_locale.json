@@ -1108,5 +1108,29 @@
     "Visite du ciel profond",
     "Tour del cielo profondo",
     "Deep-Sky-Tour"
+  ],
+  "Import compatible objects": [
+    "Importar objetos compatibles",
+    "Importer les objets compatibles",
+    "Importa oggetti compatibili",
+    "Kompatible Objekte importieren"
+  ],
+  "No new compatible objects": [
+    "No hay nuevos objetos compatibles",
+    "Aucun nouvel objet compatible",
+    "Nessun nuovo oggetto compatibile",
+    "Keine neuen kompatiblen Objekte"
+  ],
+  "Catalog write failed": [
+    "Error al guardar catálogo",
+    "Échec de l’écriture du catalogue",
+    "Scrittura catalogo fallita",
+    "Katalog konnte nicht gespeichert werden"
+  ],
+  "Restart to load updated catalog?": [
+    "¿Reiniciar para cargar el catálogo actualizado?",
+    "Redémarrer pour charger le catalogue actualisé ?",
+    "Riavviare per caricare il catalogo aggiornato?",
+    "Neu starten, um den aktualisierten Katalog zu laden?"
   ]
 }

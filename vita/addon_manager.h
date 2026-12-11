@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cstdint>
 namespace vita {
+struct SmallBody {std::string id,name,designation,fullName;bool comet=false;double a=0,e=0,i=0,node=0,arg=0,mean=0,period=0,epoch=0,diameter=0;};
 struct AddonEntry {std::string id,name,description,url,checksum,type;int minVersion=0;};
 class AddonManager {
 public:
@@ -25,6 +26,9 @@ public:
     const std::string& photo()const{return photoFile;}
     bool cached()const{return cacheUsed;}
     bool updateReady()const{return !releaseUrl.empty();}
+    const std::vector<SmallBody>& smallBodyEntries()const{return bodies;}
+    bool smallBodyInstalled(const std::string&)const;
+    unsigned importSmallBodies(const std::vector<std::string>& allowed);
     bool installed(const std::string&)const;
     static std::vector<std::string> extraDirectories();
 private:
@@ -37,6 +41,7 @@ private:
     std::vector<AddonEntry> catalog;
     AddonEntry selected;
     std::vector<std::string> content;
+    std::vector<SmallBody> bodies;
     std::string photoFile,releaseUrl,releaseDigest;
     bool cacheUsed=false;
     bool success=false;

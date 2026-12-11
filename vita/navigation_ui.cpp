@@ -91,6 +91,7 @@ void NavigationUI::findEclipses(bool lunar){
 }
 void NavigationUI::showOnline(AddonManager::Job job,const std::string& id,Page back){onlineBack=back;lastOnline=job;startAddonJob(job,id);}
 void NavigationUI::startAddonJob(AddonManager::Job job,const std::string& id){
+    if(job<AddonManager::Wiki)lastOnline=AddonManager::Idle;
     static const char* languages[]={"en","pt_BR","es","fr","it","de"};
     addonStatus.clear();if(addon.start(job,id,languages[std::min(lang,5u)]))open(AddonTransfer);else{addonStatus=addon.error();open(AddonStore);}
 }
@@ -261,7 +262,7 @@ std::string NavigationUI::title()const{
         case AddonStore:return tr("Get add-ons","Obter complementos");
         case AddonDetail:return tr("Add-on details","Detalhes do complemento");
         case AddonTransfer:return tr("Download manager","Gerenciador de downloads");
-        case AddonRestart:return tr("Restart now to view the add-on?","Deseja reiniciar agora para ver o complemento?");
+        case AddonRestart:return lastOnline==AddonManager::Trajectories||lastOnline==AddonManager::Asteroids||lastOnline==AddonManager::Comets?tr("Restart to load updated catalog?","Reiniciar para carregar o catálogo atualizado?"):tr("Restart now to view the add-on?","Deseja reiniciar agora para ver o complemento?");
         case OnlineHub:return tr("Online content","Conteúdo online");
         case OnlineContent:return tr("Online library","Biblioteca online");
         case Guides:return tr("Guided tours","Visitas guiadas");
@@ -305,7 +306,7 @@ std::vector<std::string> NavigationUI::rows()const{
         case AddonTransfer:{unsigned b=addon.received(),t=addon.total();char msg[96];std::snprintf(msg,sizeof(msg),"%.2f / %.2f MiB",b/1048576.0,t/1048576.0);return {tr("Cancel","Cancelar"),tr("Working...","Processando..."),msg};}
         case AddonRestart:return {tr("Yes","Sim"),tr("Later","Depois")};
         case OnlineHub:return {tr("Get add-ons","Obter complementos"),tr("NASA astronomy news","Notícias astronômicas NASA"),tr("Exoplanet archive","Catálogo de exoplanetas"),tr("Asteroid archive","Catálogo de asteroides"),tr("Comet archive","Catálogo de cometas"),tr("Refresh Voyager trajectories","Atualizar trajetórias Voyager"),tr("Guided tours","Visitas guiadas"),tr("Check app updates","Verificar atualizações"),tr("Online info","Info online")};
-        case OnlineContent:{std::vector<std::string> v;if(lastOnline==AddonManager::UpdateCheck&&addon.updateReady())v.push_back(tr("Download verified update","Baixar atualização verificada"));if(!addonStatus.empty())v.push_back(addonStatus);if(addon.cached())v.push_back(tr("Offline cached copy","Cópia salva offline"));const auto& r=addon.onlineRows();v.insert(v.end(),r.begin(),r.end());return v;}
+        case OnlineContent:{std::vector<std::string> v;if(lastOnline==AddonManager::UpdateCheck&&addon.updateReady())v.push_back(tr("Download verified update","Baixar atualização verificada"));if((lastOnline==AddonManager::Asteroids||lastOnline==AddonManager::Comets)&&!addon.smallBodyEntries().empty())v.push_back(tr("Import compatible objects","Importar astros compatíveis"));if(!addonStatus.empty())v.push_back(addonStatus);if(addon.cached())v.push_back(tr("Offline cached copy","Cópia salva offline"));const auto& r=addon.onlineRows();v.insert(v.end(),r.begin(),r.end());return v;}
         case Guides:return {tr("Solar System tour","Passeio pelo Sistema Solar"),tr("Moons of Jupiter","Luas de Júpiter"),tr("Voyager missions","Missões Voyager"),tr("Deep sky tour","Passeio pelo céu profundo")};
         case GuideSteps:{static const char* const tours[][9]={{"Sol/Mercury","Sol/Venus","Sol/Earth","Sol/Mars","Sol/Jupiter","Sol/Saturn","Sol/Uranus","Sol/Neptune",nullptr},{"Sol/Jupiter","Sol/Jupiter/Io","Sol/Jupiter/Europa","Sol/Jupiter/Ganymede","Sol/Jupiter/Callisto",nullptr},{"Sol/Voyager 1","Sol/Voyager 2",nullptr},{"M31","M42","M45","M51",nullptr}};std::vector<std::string> v;for(const auto* name:tours[std::min(guideIndex,3u)]){if(!name)break;v.push_back(name);}return v;}
         case Eclipses:return {tr("Solar eclipses - next year","Eclipses solares - próximo ano"),tr("Lunar eclipses - next year","Eclipses lunares - próximo ano")};
@@ -352,7 +353,8 @@ void NavigationUI::back(){
         case Camera:case Speed:case Pause:case Scripts:case Eclipses:open(Sidebar);break;
         case Addons:open(addonBack);break;
         case AddonStore:open(Sidebar);break;
-        case AddonDetail:case AddonRestart:open(AddonStore);break;
+        case AddonDetail:open(AddonStore);break;
+        case AddonRestart:open(lastOnline==AddonManager::Idle?AddonStore:OnlineHub);break;
         case AddonTransfer:addon.cancel();break;
         case OnlineHub:open(Sidebar);break;
         case OnlineContent:open(onlineBack);break;
@@ -533,13 +535,16 @@ void NavigationUI::activate(){
         case Scripts:if(row==0){close();core.cancelScript();}else if(row-1<scriptFiles.size()){auto f=scriptFiles[row-1];close();core.cancelScript();core.runScript(f);}break;
         case Addons:break;
         case OnlineHub:switch(row){case 0:open(AddonStore);if(addon.entries().empty())startAddonJob(AddonManager::Catalog);break;case 1:showOnline(AddonManager::News);break;case 2:showOnline(AddonManager::Exoplanets);break;case 3:showOnline(AddonManager::Asteroids);break;case 4:showOnline(AddonManager::Comets);break;case 5:showOnline(AddonManager::Trajectories);break;case 6:open(Guides);break;case 7:showOnline(AddonManager::UpdateCheck);break;case 8:{auto s=core.getSimulation()->getSelection();if(!s.empty())showOnline(AddonManager::Wiki,s.getName());}break;}break;
-        case OnlineContent:if(row==0&&lastOnline==AddonManager::UpdateCheck&&addon.updateReady())showOnline(AddonManager::UpdateDownload);break;
+        case OnlineContent:if(row==0&&lastOnline==AddonManager::UpdateCheck&&addon.updateReady())showOnline(AddonManager::UpdateDownload);else if(row==0&&(lastOnline==AddonManager::Asteroids||lastOnline==AddonManager::Comets)&&!addon.smallBodyEntries().empty()){
+            std::vector<std::string> allowed;for(const auto& b:addon.smallBodyEntries()){if(addon.smallBodyInstalled(b.id)||(resolve("Sol/"+b.name).empty()&&(b.designation.empty()||resolve("Sol/"+b.designation).empty())))allowed.push_back(b.id);}
+            try{unsigned count=addon.importSmallBodies(allowed);if(count){open(AddonRestart);row=1;}else addonStatus=tr("No new compatible objects","Nenhum novo astro compatível");}catch(...){addonStatus=tr("Catalog write failed","Falha ao gravar catálogo");}
+        }break;
         case Guides:guideIndex=row;open(GuideSteps);break;
         case GuideSteps:{auto v=rows();if(row<v.size()&&!resolve(v[row]).empty()){choose(v[row]);go();}}break;
         case AddonStore:if(row==0)startAddonJob(AddonManager::Catalog);else if(row==1)beginAddonInput();else{unsigned offset=addonStatus.empty()?2:3;if(row>=offset&&row-offset<addon.entries().size())startAddonJob(AddonManager::Metadata,addon.entries()[row-offset].id);}break;
         case AddonDetail:if(row==0&&!addon.installed(addon.item().id))startAddonJob(AddonManager::Install);break;
         case AddonTransfer:if(row==0)addon.cancel();break;
-        case AddonRestart:if(row==0){savePrefs();flushLog();if(sceAppMgrLoadExec("app0:eboot.bin",nullptr,nullptr)<0){addonStatus=tr("Restart failed; reopen the app","Falha ao reiniciar; reabra o aplicativo");open(AddonStore);}}else open(AddonStore);break;
+        case AddonRestart:if(row==0){savePrefs();flushLog();if(sceAppMgrLoadExec("app0:eboot.bin",nullptr,nullptr)<0){addonStatus=tr("Restart failed; reopen the app","Falha ao reiniciar; reabra o aplicativo");open(AddonStore);}}else open(lastOnline==AddonManager::Idle?AddonStore:OnlineHub);break;
         case Eclipses:findEclipses(row==1);break;
         case EclipseResults:if(row<eclipseTimes.size()){double t=eclipseTimes[row];auto& sim=*core.getSimulation();choose("Earth");sim.setTime(t);sim.setPauseState(true);go();}break;
         case Subsystem:{auto v=rows();if(row<v.size())choose(v[row]);break;}
