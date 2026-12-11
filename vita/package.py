@@ -77,6 +77,13 @@ with zipfile.ZipFile(output) as z:
             name="textures/lores/"+entry["name"]
             assert hashlib.sha256(z.read(name)).hexdigest()==entry["sha256"], "Model material changed: "+name
         print("Verified literal model materials:",len(materials.get("restored",[])),"unresolved:",len(materials.get("unresolved",[])))
+    if "content-credits/hubble-offline.json" in z.namelist():
+        import json
+        hubble=json.loads(z.read("content-credits/hubble-offline.json"))
+        for name,digest in hubble["files"].items():
+            assert hashlib.sha256(z.read(name)).hexdigest()==digest, "Hubble variant mismatch: "+name
+        assert hubble["normal"]["groups_after"]==20 and hubble["ceiling"]["groups_after"]==2
+        print("Verified Hubble offline, original and ceiling variants in final VPK")
     assert z.getinfo("loading/background.raw").file_size==512*512*3
     assert z.getinfo("loading/text.raw").file_size==1024*512*4
     assert z.getinfo("loading/menu-font.raw").file_size==512*512*4
