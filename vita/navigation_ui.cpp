@@ -497,6 +497,9 @@ bool NavigationUI::selfTest(){
     open(Pause);row=3;activate();
     if(paused()||sim.getPauseState()||sim.getTimeScale()!=1.0||std::abs(sim.getTime()-currentTdb())>2.0/86400.0)return false;
     log("LAB PASS real time synchronization");
+    open(Logs);
+    if(logLines.size()<8||logLines[0]!="B20: gravacao confirmada")return false;
+    draw();close();log("LAB PASS current session log viewer");
     return true;
 }
 }
