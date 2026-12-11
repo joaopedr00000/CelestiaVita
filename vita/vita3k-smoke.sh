@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
+trap 'printf "FAIL: smoke test line %s (exit %s)\n" "$LINENO" "$?" >&2' ERR
 vpk="$(realpath "$1")"
 report="$(realpath -m "$2")"
 mkdir -p "$report"
@@ -257,7 +258,18 @@ if [[ "$lab" == 1 ]]; then
   grep -q "LAB PASS all planet journeys" "$log"
   test "$(grep -c "LAB PASS catalog" "$log")" -eq 12
   if [[ "$(basename "$vpk")" == *0.[456789]-test* || "$(basename "$vpk")" == *0.[12][0-9]-test* ]]; then
-    test "$(grep -c "^LAB PASS navigation$" "$log")" -eq 22
+    expected_journeys=22
+    if [[ "$(basename "$vpk")" == *0.21-test* ]]; then
+      expected_journeys=24
+      # B21 adds Hubble to the eleven previous targets, two visits each.
+      for target in Mercury Venus Earth Mars Jupiter Saturn Uranus Neptune Pluto Earth/ISS Earth/Hubble Neptune/Larissa; do
+        count="$(grep -Fc "LAB navigation Sol/$target distance_km=" "$log" || true)"
+        [[ "$count" == 2 ]] || { echo "FAIL: Sol/$target expected two visits, got $count"; cat "$log"; exit 1; }
+      done
+    fi
+    actual_journeys="$(grep -c "^LAB PASS navigation$" "$log" || true)"
+    [[ "$actual_journeys" -eq "$expected_journeys" ]] || { echo "FAIL: expected $expected_journeys successful journeys, got $actual_journeys"; cat "$log"; exit 1; }
+    echo "PASS: $actual_journeys expected navigation journeys"
     grep -Eq "CACHE reclaimed=[1-9][0-9]*" "$log"
   else
     test "$(grep -c "^LAB PASS navigation$" "$log")" -eq 9
