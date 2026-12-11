@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "navigation_ui.h"
+#include "addon_safe.h"
 #include "clock_sync.h"
 #include "localization.h"
 #include <celengine/simulation.h>
@@ -88,6 +89,16 @@ void NavigationUI::findEclipses(bool lunar){
     for(const auto& e:events){if(e.date&&e.body&&e.startTime>0&&eclipseRows.size()<128){astro::Date date=astro::TDBtoUTC(e.startTime);char b[96];std::snprintf(b,sizeof(b),"%04d-%02d-%02d %02d:%02d UTC",date.year,date.month,date.day,date.hour,date.minute);eclipseRows.push_back(std::string(b)+" | "+e.planete+" / "+e.sattelite);eclipseTimes.push_back((e.startTime+e.endTime)*0.5);}delete e.date;}
     if(eclipseRows.empty())eclipseRows.push_back(tr("No eclipses found","Nenhum eclipse encontrado"));open(EclipseResults);
 }
+void NavigationUI::startAddonJob(AddonManager::Job job,const std::string& id){
+    static const char* languages[]={"en","pt_BR","es","fr","it","de"};
+    addonStatus.clear();if(addon.start(job,id,languages[std::min(lang,5u)]))open(AddonTransfer);else{addonStatus=addon.error();open(AddonStore);}
+}
+void NavigationUI::beginAddonInput(){
+    addonInput=true;std::fill(imeTitle,imeTitle+64,0);std::fill(imeInitial,imeInitial+65,0);std::fill(imeText,imeText+65,0);
+    const char* prompt=lang==1?"ID do complemento":"Add-on ID";for(unsigned i=0;prompt[i]&&i<63;++i)imeTitle[i]=prompt[i];
+    SceImeDialogParam p;sceImeDialogParamInit(&p);p.title=imeTitle;p.initialText=imeInitial;p.inputTextBuffer=imeText;p.maxTextLength=64;p.dialogMode=SCE_IME_DIALOG_DIALOG_MODE_WITH_CANCEL;p.textBoxMode=SCE_IME_DIALOG_TEXTBOX_MODE_DEFAULT;
+    imeActive=sceImeDialogInit(&p)>=0;if(!imeActive){addonInput=false;addonStatus=tr("Keyboard unavailable","Teclado indisponível");}
+}
 void NavigationUI::beginSearch(){
     searchBack=page;query.clear();letter=0;open(Search);
     const std::string title=tr("Search catalog","Pesquisar catalogo");
@@ -104,6 +115,7 @@ void NavigationUI::beginSearch(){
 void NavigationUI::pollSearch(){
     if(sceImeDialogGetStatus()!=SCE_COMMON_DIALOG_STATUS_FINISHED)return;
     SceImeDialogResult r{};const int rc=sceImeDialogGetResult(&r);sceImeDialogTerm();imeActive=false;
+    if(addonInput){addonInput=false;if(rc>=0&&r.button==SCE_IME_DIALOG_BUTTON_ENTER){std::string id;for(unsigned i=0;i<64&&imeText[i];++i)if(imeText[i]<128)id+=char(imeText[i]);auto parsed=addonIdFrom(id);if(!parsed.empty())startAddonJob(AddonManager::Metadata,parsed);else addonStatus=tr("Invalid add-on ID","ID de complemento inválido");}return;}
     if(rc<0||r.button!=SCE_IME_DIALOG_BUTTON_ENTER){goAfterSearch=false;open(searchBack);return;}
     query.clear();
     for(unsigned i=0;i<64&&imeText[i];++i){
@@ -245,6 +257,10 @@ std::string NavigationUI::title()const{
         case Sidebar:return tr("Menu","Menu");
         case Scripts:return tr("Script control","Controle do script");
         case Addons:return tr("Installed add-ons","Complementos instalados");
+        case AddonStore:return tr("Get add-ons","Obter complementos");
+        case AddonDetail:return tr("Add-on details","Detalhes do complemento");
+        case AddonTransfer:return tr("Download manager","Gerenciador de downloads");
+        case AddonRestart:return tr("Restart now to view the add-on?","Deseja reiniciar agora para ver o complemento?");
         case Eclipses:return tr("Eclipse finder","Buscador de eclipses");
         case EclipseResults:return tr("Eclipse results","Resultados de eclipses");
         case Info:{auto s=core.getSimulation()->getSelection();return s.empty()?tr("No object selected","Nenhum astro selecionado"):s.getName();}
@@ -279,6 +295,10 @@ std::vector<std::string> NavigationUI::rows()const{
         case Camera:return {tr("Object mode","Modo de objeto"),tr("Camera mode","Modo de câmera"),tr("Center","Centralizar"),tr("Follow","Seguir"),tr("Track","Rastrear")};
         case Scripts:{std::vector<std::string> v{tr("Stop script","Parar script")};for(const auto& f:scriptFiles){auto i=f.rfind('/');v.push_back(f.substr(i==std::string::npos?0:i+1));}return v;}
         case Addons:return addonFiles;
+        case AddonStore:{std::vector<std::string> v{tr("Refresh catalog","Atualizar catálogo"),tr("Enter add-on ID","Digitar ID do complemento")};if(!addonStatus.empty())v.push_back(addonStatus);for(const auto& e:addon.entries())v.push_back(e.name+(addon.installed(e.id)?" [OK]":""));return v;}
+        case AddonDetail:{const auto& e=addon.item();return {addon.installed(e.id)?tr("Already installed","Já instalado"):tr("Download and install","Baixar e instalar"),e.name,e.description,e.id,tr("Vita compatibility not guaranteed","Compatibilidade com Vita não garantida")};}
+        case AddonTransfer:{unsigned b=addon.received(),t=addon.total();char msg[96];std::snprintf(msg,sizeof(msg),"%.2f / %.2f MiB",b/1048576.0,t/1048576.0);return {tr("Cancel","Cancelar"),tr("Working...","Processando..."),msg};}
+        case AddonRestart:return {tr("Yes","Sim"),tr("Later","Depois")};
         case Eclipses:return {tr("Solar eclipses - next year","Eclipses solares - próximo ano"),tr("Lunar eclipses - next year","Eclipses lunares - próximo ano")};
         case EclipseResults:return eclipseRows;
         case Speed:return {tr("Stop","Parar"),tr("Increase speed","Aumentar velocidade"),tr("Decrease speed","Diminuir velocidade"),tr("Reverse direction","Inverter direção"),tr("Speed: ","Velocidade: ")+std::to_string(astro::microLightYearsToKilometers(core.getSimulation()->getTargetSpeed()))+" km/s"};
@@ -321,6 +341,9 @@ void NavigationUI::back(){
         case Sidebar:case Info:open(Overlay);break;
         case Camera:case Speed:case Pause:case Scripts:case Eclipses:open(Sidebar);break;
         case Addons:open(addonBack);break;
+        case AddonStore:open(Sidebar);break;
+        case AddonDetail:case AddonRestart:open(AddonStore);break;
+        case AddonTransfer:addon.cancel();break;
         case EclipseResults:open(Eclipses);break;
         case Subsystem:open(Info);break;
         case Catalog:if(catalogBack==None)close();else open(catalogBack);break;
@@ -476,7 +499,7 @@ void NavigationUI::activate(){
             case 9:catalogBack=Sidebar;open(Catalog);break;
             case 11:open(Eclipses);break;
             case 12:addonBack=Sidebar;open(Addons);break;
-            case 13:openWeb("https://celestia.mobi/resources/");break;
+            case 13:open(AddonStore);if(addon.entries().empty())startAddonJob(AddonManager::Catalog);break;
             case 14:openWeb("https://github.com/CelestiaProject/Celestia/releases");break;
             case 15:openWeb("https://github.com/joaopedr00000/CelestiaVita/issues");break;
             case 10:favoritesBack=Sidebar;open(Favorites);break;
@@ -494,6 +517,10 @@ void NavigationUI::activate(){
         case Speed:if(row<4){auto& sim=*core.getSimulation();float v=sim.getTargetSpeed();if(row==0)sim.setTargetSpeed(0);else if(row==1)sim.setTargetSpeed(v==0?astro::kilometersToMicroLightYears(1.0f):v*2);else if(row==2)sim.setTargetSpeed(v*0.5f);else sim.setTargetSpeed(-v);close();}break;
         case Scripts:if(row==0){close();core.cancelScript();}else if(row-1<scriptFiles.size()){auto f=scriptFiles[row-1];close();core.cancelScript();core.runScript(f);}break;
         case Addons:break;
+        case AddonStore:if(row==0)startAddonJob(AddonManager::Catalog);else if(row==1)beginAddonInput();else{unsigned offset=addonStatus.empty()?2:3;if(row>=offset&&row-offset<addon.entries().size())startAddonJob(AddonManager::Metadata,addon.entries()[row-offset].id);}break;
+        case AddonDetail:if(row==0&&!addon.installed(addon.item().id))startAddonJob(AddonManager::Install);break;
+        case AddonTransfer:if(row==0)addon.cancel();break;
+        case AddonRestart:if(row==0){savePrefs();flushLog();if(sceAppMgrLoadExec("app0:eboot.bin",nullptr,nullptr)<0){addonStatus=tr("Restart failed; reopen the app","Falha ao reiniciar; reabra o aplicativo");open(AddonStore);}}else open(AddonStore);break;
         case Eclipses:findEclipses(row==1);break;
         case EclipseResults:if(row<eclipseTimes.size()){double t=eclipseTimes[row];auto& sim=*core.getSimulation();choose("Earth");sim.setTime(t);sim.setPauseState(true);go();}break;
         case Subsystem:{auto v=rows();if(row<v.size())choose(v[row]);break;}
@@ -527,12 +554,13 @@ void NavigationUI::keepRowVisible(unsigned count){
 }
 bool NavigationUI::handle(const Input& raw,const Input& oldRaw,uint64_t t,float dt){
     inputTime=t;Input n=raw,o=oldRaw;
+    if(addon.busy()){auto job=addon.job();if(addon.poll()){if(addon.ok()){if(job==AddonManager::Catalog)open(AddonStore);else if(job==AddonManager::Metadata)open(AddonDetail);else open(AddonRestart);}else{addonStatus=addon.error();open(AddonStore);}}}
     if(imeActive){pollSearch();return true;}
     if(page==Capture){const uint32_t p=raw.buttons&~oldRaw.buttons;if(p&Start){open(Remap);return true;}for(unsigned i=0;i<11;++i)if(p&bindings[i]){std::swap(bindings[i],bindings[remapIndex]);savePrefs();open(Remap);row=remapIndex;return true;}return true;}
     if(page==None){n.buttons=mapped(raw.buttons);o.buttons=mapped(oldRaw.buttons);}
     const uint32_t pressed=n.buttons&~o.buttons;
     if(page!=None){
-        if(pressed&Start){close();return true;}
+        if(pressed&Start){if(page==AddonTransfer){addon.cancel();return true;}close();return true;}
         if(pressed&Circle){back();return true;}
         if(page==Overlay){
             if(pressed&Up)row=(row+4)%5;
@@ -547,6 +575,14 @@ bool NavigationUI::handle(const Input& raw,const Input& oldRaw,uint64_t t,float 
             else if(n.fingers==0&&o.fingers==1){if(menuTouch&&o.id==menuTouchId&&o.x>=886&&o.x<948&&o.y>=107&&o.y<437&&distance(o.x,o.y,menuStartX,menuStartY)<12){row=std::min(4u,unsigned((o.y-107)/66));menuTouch=false;activate();}else menuTouch=false;}
             else if(n.fingers==1&&o.fingers==1&&n.id==o.id&&!menuTouch)moveView((n.x-o.x)*touchSensitivity,(n.y-o.y)*touchSensitivity);
             else if(n.fingers==2){menuTouch=false;if(o.fingers==2){float a=distance(n.x,n.y,n.x2,n.y2),b=distance(o.x,o.y,o.x2,o.y2);if(a>8&&b>8)pinchView(std::log(b/a));}}
+            return true;
+        }
+        if(page==AddonRestart){
+            if(pressed&(Left|Right|Up|Down))row=1-row;
+            if(pressed&Cross){activate();return true;}
+            if(n.fingers==1&&o.fingers==0){menuTouch=true;menuTouchId=n.id;menuStartX=n.x;menuStartY=n.y;}
+            else if(n.fingers==0&&o.fingers==1&&menuTouch&&o.id==menuTouchId){menuTouch=false;if(distance(o.x,o.y,menuStartX,menuStartY)<12&&o.y>=298&&o.y<=352&&((o.x>=145&&o.x<=465)||(o.x>=495&&o.x<=815))){row=o.x>=495;activate();}}
+            else if(n.fingers>1)menuTouch=false;
             return true;
         }
         if(page==Info){
@@ -652,7 +688,8 @@ void NavigationUI::draw(){
     std::string detail;
     if(page==Overlay&&inputTime<modeToastUntil)detail=objectMode?tr("Switched to object mode","Alternado para modo de objeto"):tr("Switched to camera mode","Alternado para modo de câmera");
     if(page==Info){auto s=core.getSimulation()->getSelection();if(!s.empty()){char b[96];std::snprintf(b,sizeof(b),"%s %.3f km",tr("Radius:","Raio:").c_str(),s.radius());detail=b;if(auto* body=s.body()){const auto* rotation=body->getRotationModel(core.getSimulation()->getTime());if(rotation&&rotation->isPeriodic()){char r[48];std::snprintf(r,sizeof(r)," | %s %.2f h",tr("Rotation:","Rotação:").c_str(),rotation->getPeriod()*24);detail+=r;}if(body->getAtmosphere())detail+=" | "+tr("Atmosphere","Atmosfera");}}}
-    menuDraw(title(),v,row,footer(),menuFirst,page==Overlay?1:page==Sidebar?2:page==Info?3:0,objectMode,detail);
+    if(page==AddonTransfer){unsigned total=addon.total();detail=total?std::to_string(std::min(100u,unsigned(100.0*addon.received()/total)))+"%":"...";}
+    menuDraw(title(),v,row,footer(),menuFirst,page==Overlay?1:page==Sidebar?2:page==Info?3:page==AddonRestart?4:page==AddonTransfer?5:0,objectMode,detail);
 }
 void NavigationUI::labOverlayPage(unsigned which){if(page!=None)close();modeToastUntil=0;if(which==0){setObjectMode(true);open(Overlay);}else if(which==1){setObjectMode(false);open(Overlay);}else if(which==2)open(Sidebar);else if(which==3)open(Info);}
 bool NavigationUI::labSelect(const char* name,bool follow){

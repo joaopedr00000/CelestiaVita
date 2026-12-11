@@ -922,5 +922,95 @@
     "Atmosphère",
     "Atmosfera",
     "Atmosphäre"
+  ],
+  "Keyboard unavailable": [
+    "Teclado no disponible",
+    "Clavier indisponible",
+    "Tastiera non disponibile",
+    "Tastatur nicht verfügbar"
+  ],
+  "Invalid add-on ID": [
+    "ID de complemento inválido",
+    "ID d’extension invalide",
+    "ID componente non valido",
+    "Ungültige Erweiterungs-ID"
+  ],
+  "Add-on details": [
+    "Detalles del complemento",
+    "Détails de l’extension",
+    "Dettagli componente",
+    "Erweiterungsdetails"
+  ],
+  "Download manager": [
+    "Gestor de descargas",
+    "Gestionnaire de téléchargements",
+    "Gestore download",
+    "Downloadmanager"
+  ],
+  "Restart now to view the add-on?": [
+    "¿Reiniciar ahora para ver el complemento?",
+    "Redémarrer pour voir l’extension ?",
+    "Riavviare ora per vedere il componente?",
+    "Jetzt neu starten, um die Erweiterung zu sehen?"
+  ],
+  "Refresh catalog": [
+    "Actualizar catálogo",
+    "Actualiser le catalogue",
+    "Aggiorna catalogo",
+    "Katalog aktualisieren"
+  ],
+  "Enter add-on ID": [
+    "Introducir ID del complemento",
+    "Saisir l’ID d’extension",
+    "Inserisci ID componente",
+    "Erweiterungs-ID eingeben"
+  ],
+  "Already installed": [
+    "Ya instalado",
+    "Déjà installé",
+    "Già installato",
+    "Bereits installiert"
+  ],
+  "Download and install": [
+    "Descargar e instalar",
+    "Télécharger et installer",
+    "Scarica e installa",
+    "Herunterladen und installieren"
+  ],
+  "Vita compatibility not guaranteed": [
+    "Compatibilidad con Vita no garantizada",
+    "Compatibilité Vita non garantie",
+    "Compatibilità Vita non garantita",
+    "Vita-Kompatibilität nicht garantiert"
+  ],
+  "Cancel": [
+    "Cancelar",
+    "Annuler",
+    "Annulla",
+    "Abbrechen"
+  ],
+  "Working...": [
+    "Procesando...",
+    "Traitement...",
+    "Elaborazione...",
+    "Verarbeitung..."
+  ],
+  "Yes": [
+    "Sí",
+    "Oui",
+    "Sì",
+    "Ja"
+  ],
+  "Later": [
+    "Después",
+    "Plus tard",
+    "Dopo",
+    "Später"
+  ],
+  "Restart failed; reopen the app": [
+    "Error al reiniciar; reabre la app",
+    "Échec du redémarrage ; rouvrez l’app",
+    "Riavvio fallito; riapri l’app",
+    "Neustart fehlgeschlagen; App neu öffnen"
   ]
 }

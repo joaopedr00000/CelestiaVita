@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 #include "platform.h"
+#include "addon_manager.h"
 #include <celestia/celestiacore.h>
 #include <string>
 #include <vector>
@@ -18,7 +19,7 @@ public:
     bool selfTest();
     bool labSelect(const char* name,bool follow=false);
 private:
-    enum Page {None,Overlay,Sidebar,Info,Camera,Speed,Subsystem,Scripts,Addons,Eclipses,EclipseResults,Pause,Catalog,Objects,Search,Results,Favorites,Settings,Navigation,Controls,Remap,Capture,Restore,Language,Advanced,Logs,About,Exit};
+    enum Page {None,Overlay,Sidebar,Info,Camera,Speed,Subsystem,Scripts,Addons,AddonStore,AddonDetail,AddonTransfer,AddonRestart,Eclipses,EclipseResults,Pause,Catalog,Objects,Search,Results,Favorites,Settings,Navigation,Controls,Remap,Capture,Restore,Language,Advanced,Logs,About,Exit};
     CelestiaCore& core;
     Page page=None, catalogBack=Pause, controlsBack=Settings, searchBack=Catalog;
     bool imeActive=false;
@@ -47,6 +48,11 @@ private:
     std::vector<std::string> scriptFiles, addonFiles, eclipseRows;
     std::vector<double> eclipseTimes;
     Page addonBack=Sidebar;
+    AddonManager addon;
+    bool addonInput=false;
+    std::string addonStatus;
+    void startAddonJob(AddonManager::Job,const std::string& id="");
+    void beginAddonInput();
     bool goAfterSearch=false;
     Page favoritesBack=Pause, settingsBack=Pause;
     bool savedPause=false,quit=false,showFPS=false,invX=false,invY=false;

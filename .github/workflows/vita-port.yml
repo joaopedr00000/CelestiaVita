@@ -1,11 +1,11 @@
 name: Vita port development compile
 on:
   push:
-    branches: [vita-port]
+    branches: [vita-port, vita-addons]
     paths: ['vita/**', '.github/workflows/vita-port.yml']
   workflow_dispatch:
 concurrency:
-  group: celestia-vita-internal
+  group: celestia-vita-internal-${{ github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read
@@ -20,7 +20,7 @@ jobs:
       - name: Fetch pinned original engine and GL declarations
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgl-dev libglu1-mesa-dev python3-pil python3-cairosvg python3-trimesh python3-numpy imagemagick fonts-dejavu-core gettext
+          sudo apt-get install -y libgl-dev libglu1-mesa-dev python3-pil python3-cairosvg python3-trimesh python3-numpy imagemagick fonts-dejavu-core gettext ca-certificates
           mkdir -p work/gl-headers
           cp -r /usr/include/GL work/gl-headers/
           git clone --depth 1 --branch 1.6.4 https://github.com/CelestiaProject/Celestia.git work/upstream
@@ -52,6 +52,12 @@ jobs:
         run: |
           npm install --prefix work/icons --no-audit --no-fund --ignore-scripts lucide-static@0.468.0
           /usr/bin/python3 vita/make_icons.py work/upstream work/icons/node_modules/lucide-static
+      - name: Prepare HTTPS certificate trust and add-on guards
+        run: |
+          cp /etc/ssl/certs/ca-certificates.crt work/upstream/loading/cacert.pem
+          head -n 28 vita/thirdparty/picojson.h > work/upstream/loading/picojson-LICENSE.txt
+          g++ -std=c++11 -Wall -Wextra vita/addon_safe_test.cpp -o work/addon-safe-test
+          work/addon-safe-test
       - name: Generate six-language engine message catalog
         run: python3 vita/make_locale.py work/upstream vita/locale_generated.h
       - name: Validate sphere batch topology on host
@@ -71,6 +77,12 @@ jobs:
             vdpm libjpeg-turbo
             vdpm libpng
             vdpm libintl
+            vdpm curl
+            vdpm libzip
+            vdpm openssl
+            vdpm zstd
+            vdpm xz
+            vdpm bzip2
             cmake -S vita -B work/build -DUPSTREAM_DIR=/workspace/work/upstream -DDESKTOP_GL_HEADERS=/workspace/work/gl-headers -DLUA_DIR=/workspace/work/lua-5.3.6/src -DCMAKE_BUILD_TYPE=Release -DVITA_BUILD_REVISION=${{ github.sha }}
             cmake --build work/build --parallel 4 -- -k
             arm-vita-eabi-objdump -d work/build/CMakeFiles/celestia_vita.dir/neon_lab.cpp.obj > work/build-report/neon-disassembly.txt

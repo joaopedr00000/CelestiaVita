@@ -26,7 +26,7 @@ target_include_directories(celestia_lua PUBLIC "${LUA_DIR}")
 # supports 64-bit long long on ARM. Use compiler-provided limits in both
 # translation modes, keeping the Lua integer ABI identical.
 target_compile_definitions(celestia_lua PUBLIC LUA_COMPAT_5_2 LLONG_MAX=__LONG_LONG_MAX__ "LLONG_MIN=(-__LONG_LONG_MAX__-1LL)")
-add_executable(celestia_vita main.cpp platform.cpp glu_compat.cpp star_workers.cpp navigation_ui.cpp neon_lab.cpp ${CELESTIA_SOURCES})
+add_executable(celestia_vita main.cpp platform.cpp glu_compat.cpp star_workers.cpp navigation_ui.cpp addon_manager.cpp neon_lab.cpp ${CELESTIA_SOURCES})
 set(VITA_BUILD_REVISION "local" CACHE STRING "Exact source revision for diagnostics")
 target_compile_definitions(celestia_vita PRIVATE VITA_BUILD_REVISION="${VITA_BUILD_REVISION}")
 include(CheckIncludeFileCXX)
@@ -40,7 +40,7 @@ set_source_files_properties(neon_lab.cpp PROPERTIES COMPILE_OPTIONS "-O3;-mfpu=n
 set_source_files_properties("${UPSTREAM_DIR}/src/celengine/staroctree.cpp" "${UPSTREAM_DIR}/src/celengine/lodspheremesh.cpp" "${UPSTREAM_DIR}/src/celengine/render.cpp" PROPERTIES COMPILE_OPTIONS "-O2;-ffp-contract=off")
 target_compile_options(celestia_lua PRIVATE -Os)
 target_link_options(celestia_vita PRIVATE -Wl,--strip-debug)
-target_link_libraries(celestia_vita PRIVATE celestia_lua vitaGL vitashark SceShaccCgExt mathneon jpeg png z intl m
+target_link_libraries(celestia_vita PRIVATE celestia_lua zip zstd lzma bz2 curl ssl crypto pthread SceNet_stub SceNetCtl_stub SceSsl_stub vitaGL vitashark SceShaccCgExt mathneon jpeg png z intl m
  SceAppMgr_stub SceAppUtil_stub SceCtrl_stub SceCommonDialog_stub SceIme_stub SceDisplay_stub SceGxm_stub SceShaccCg_stub SceSysmodule_stub SceSysmem_stub ScePower_stub SceTouch_stub SceRtc_stub SceLibKernel_stub SceKernelDmacMgr_stub taihen_stub)
 vita_create_self(eboot.bin celestia_vita UNSAFE)
 # Do not package or publish a VPK until the acceptance checklist is passed.

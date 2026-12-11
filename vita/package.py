@@ -8,7 +8,7 @@ import zipfile
 
 root, build, output = (Path(p).resolve() for p in sys.argv[1:])
 required = ["celestia.cfg", "data/stars.dat", "data/starnames.dat",
-            "data/solarsys.ssc", "data/galaxies.dsc", "fonts/sans12.txf", "COPYING", "loading/background.raw", "loading/text.raw", "loading/menu-font.raw", "loading/menu-icons.raw", "loading/lucide-LICENSE.txt"]
+            "data/solarsys.ssc", "data/galaxies.dsc", "fonts/sans12.txf", "COPYING", "loading/background.raw", "loading/text.raw", "loading/menu-font.raw", "loading/menu-icons.raw", "loading/lucide-LICENSE.txt", "loading/cacert.pem", "loading/picojson-LICENSE.txt"]
 for name in required:
     if not (root / name).is_file() or (root / name).stat().st_size == 0:
         raise SystemExit("Required data missing: " + name)
@@ -109,6 +109,7 @@ with zipfile.ZipFile(output) as z:
     assert z.getinfo("loading/menu-font.raw").file_size==512*512*4
     assert z.getinfo("loading/menu-icons.raw").file_size==512*256*4
     assert b"ISC License" in z.read("loading/lucide-LICENSE.txt")
+    assert b"BEGIN CERTIFICATE" in z.read("loading/cacert.pem")
     print("Verified VPK:", len(z.namelist()), "entries")
 digest = hashlib.sha256(output.read_bytes()).hexdigest()
 output.with_suffix(".vpk.sha256").write_text(digest + "  " + output.name + "\n")

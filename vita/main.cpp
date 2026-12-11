@@ -2,6 +2,7 @@
 // Frontend for the original Celestia 1.6.4 core.
 #include "platform.h"
 #include "navigation_ui.h"
+#include "addon_manager.h"
 #include "clock_sync.h"
 #include "localization.h"
 #include "neon_lab.h"
@@ -280,33 +281,35 @@ struct SimulationLoad {
     CelestiaCore* core;
     const std::string* config;
     Logger* progress;
+    const std::vector<std::string>* extras;
     std::atomic<bool> done;
     bool ok;
-    SimulationLoad(CelestiaCore* c,const std::string* f,Logger* p)
-        :core(c),config(f),progress(p),done(false),ok(false){}
+    SimulationLoad(CelestiaCore* c,const std::string* f,Logger* p,const std::vector<std::string>* e)
+        :core(c),config(f),progress(p),extras(e),done(false),ok(false){}
 };
 int simulationWorker(SceSize args,void* argp){
     SimulationLoad* task=*static_cast<SimulationLoad**>(argp);
     try{
-        task->ok=task->core->initSimulation(task->config,nullptr,task->progress);
+        task->ok=task->core->initSimulation(task->config,task->extras,task->progress);
     }catch(const std::exception& e){vita::log(e.what());}
     catch(...){vita::log("B29: simulation worker exception");}
     task->done.store(true,std::memory_order_release);
     return 0;
 }
 bool loadSimulation(CelestiaCore& core,const std::string& config,Logger& progress,bool cpuLab){
-    if(cpuLab)return core.initSimulation(&config,nullptr,&progress);
-    SimulationLoad task(&core,&config,&progress);
+    std::vector<std::string> extras;try{extras=vita::AddonManager::extraDirectories();}catch(...){vita::log("ADDON storage unavailable; base catalog only");}
+    if(cpuLab)return core.initSimulation(&config,&extras,&progress);
+    SimulationLoad task(&core,&config,&progress,&extras);
     SimulationLoad* arg=&task;
     SceUID thread=sceKernelCreateThread("CelestiaCatalogLoad",simulationWorker,0x10000100,1024*1024,0,0,nullptr);
     if(thread<0){
         vita::log("B29: worker unavailable; synchronous loading fallback");
-        return core.initSimulation(&config,nullptr,&progress);
+        return core.initSimulation(&config,&extras,&progress);
     }
     if(sceKernelStartThread(thread,sizeof(arg),&arg)<0){
         sceKernelDeleteThread(thread);
         vita::log("B29: worker start failed; synchronous loading fallback");
-        return core.initSimulation(&config,nullptr,&progress);
+        return core.initSimulation(&config,&extras,&progress);
     }
     vita::log("B29: simulation worker started");
     while(!task.done.load(std::memory_order_acquire)){

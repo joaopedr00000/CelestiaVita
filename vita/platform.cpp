@@ -12,6 +12,7 @@
 #include <psp2/io/stat.h>
 #include <psp2/kernel/processmgr.h>
 #include <cstdio>
+#include <cstdlib>
 #include <cmath>
 #include <cstring>
 #include <atomic>
@@ -524,6 +525,14 @@ void menuDraw(const std::string& title,const std::vector<std::string>& rows,unsi
         rounded(886,107,62,330,31,0.09f,0.10f,0.12f,0.94f);
         for(unsigned i=0;i<5;++i){float y=140+66*i;if(i==selected)rounded(894,y-25,46,50,23,0.22f,0.23f,0.26f,0.9f);toolbarIcon(i,917,y,objectMode);}
         if(!detail.empty()){const float ww=std::min(680.0f,40.0f+detail.size()*10.0f);rounded((960-ww)/2,450,ww,44,13,0.08f,0.09f,0.11f,0.94f);menuText((960-ww)/2+20,457,detail,0.78f,70);}
+    }else if(style==4){
+        menuRect(0,0,960,544,0,0,0,0.45f);
+        rounded(100,126,760,292,26,0.105f,0.105f,0.115f,1);
+        iconDraw(31,480,168,46);
+        const float scale=std::min(1.0f,680.0f/(13.3f*std::max<size_t>(1,title.size())));
+        menuText(140,215,title,scale,90);
+        for(unsigned i=0;i<2&&i<rows.size();++i){float y=120+42*i; /* hit geometry follows standard menu below, use dedicated rows at 288/330 */ (void)y;}
+        for(unsigned i=0;i<2&&i<rows.size();++i){float x=145+350*i;rounded(x,298,320,54,25,i==selected?0.35f:0.17f,i==selected?0.50f:0.18f,i==selected?0.96f:0.20f,1);menuText(x+22,307,rows[i],1.0f,20);}
     }else if(style==3){
         menuRect(0,0,960,544,0,0,0,0.35f);
         rounded(120,22,720,506,25,0.105f,0.105f,0.115f,0.99f);
@@ -580,6 +589,7 @@ void menuDraw(const std::string& title,const std::vector<std::string>& rows,unsi
         menuRect(851,120,5,336,0.18f,0.25f,0.34f,1);
         menuRect(848,top,11,height,0.42f,0.70f,0.86f,1);
     }
+    if(style==5){float progress=std::max(0.0f,std::min(100.0f,float(std::atof(detail.c_str()))));rounded(120,306,720,24,12,0.20f,0.20f,0.23f,1);if(progress>1)rounded(120,306,720*progress/100,24,std::min(12.0f,360*progress/100),0.27f,0.40f,0.96f,1);menuText(440,340,detail,0.85f,12);}
     menuRect(100,463,760,1,0.30f,0.43f,0.54f,0.55f);
     char count[64];std::snprintf(count,sizeof(count),"%u / %u",rows.empty()?0:selected+1,(unsigned)rows.size());
     menuText(100,478,footer,0.70f,67,0.85f);
