@@ -89,6 +89,7 @@ void NavigationUI::findEclipses(bool lunar){
     for(const auto& e:events){if(e.date&&e.body&&e.startTime>0&&eclipseRows.size()<128){astro::Date date=astro::TDBtoUTC(e.startTime);char b[96];std::snprintf(b,sizeof(b),"%04d-%02d-%02d %02d:%02d UTC",date.year,date.month,date.day,date.hour,date.minute);eclipseRows.push_back(std::string(b)+" | "+e.planete+" / "+e.sattelite);eclipseTimes.push_back((e.startTime+e.endTime)*0.5);}delete e.date;}
     if(eclipseRows.empty())eclipseRows.push_back(tr("No eclipses found","Nenhum eclipse encontrado"));open(EclipseResults);
 }
+void NavigationUI::showOnline(AddonManager::Job job,const std::string& id,Page back){onlineBack=back;lastOnline=job;startAddonJob(job,id);}
 void NavigationUI::startAddonJob(AddonManager::Job job,const std::string& id){
     static const char* languages[]={"en","pt_BR","es","fr","it","de"};
     addonStatus.clear();if(addon.start(job,id,languages[std::min(lang,5u)]))open(AddonTransfer);else{addonStatus=addon.error();open(AddonStore);}
@@ -261,6 +262,10 @@ std::string NavigationUI::title()const{
         case AddonDetail:return tr("Add-on details","Detalhes do complemento");
         case AddonTransfer:return tr("Download manager","Gerenciador de downloads");
         case AddonRestart:return tr("Restart now to view the add-on?","Deseja reiniciar agora para ver o complemento?");
+        case OnlineHub:return tr("Online content","Conteúdo online");
+        case OnlineContent:return tr("Online library","Biblioteca online");
+        case Guides:return tr("Guided tours","Visitas guiadas");
+        case GuideSteps:return tr("Select a destination","Selecione um destino");
         case Eclipses:return tr("Eclipse finder","Buscador de eclipses");
         case EclipseResults:return tr("Eclipse results","Resultados de eclipses");
         case Info:{auto s=core.getSimulation()->getSelection();return s.empty()?tr("No object selected","Nenhum astro selecionado"):s.getName();}
@@ -290,7 +295,7 @@ std::string NavigationUI::title()const{
 std::vector<std::string> NavigationUI::rows()const{
     switch(page){
         case Overlay:return {objectMode?tr("Object mode","Modo de objeto"):tr("Camera mode","Modo de câmera"),tr("Information","Informações"),tr("Search","Pesquisar"),tr("Menu","Menu"),tr("Close","Fechar")};
-        case Sidebar:return {tr("Settings","Configurações"),tr("Share","Compartilhar"),tr("Search","Pesquisar"),tr("Home object","Objeto inicial"),tr("Go to object","Ir para objeto"),tr("Camera control","Controle da câmera"),tr("Time control","Controle do tempo"),tr("Script control","Controle do script"),tr("Speed control","Controle de velocidade"),tr("Browser","Navegador"),tr("Favorites","Favoritos"),tr("Eclipse finder","Buscador de eclipses"),tr("Installed add-ons","Complementos instalados"),tr("Get add-ons","Obter complementos"),tr("News archive","Arquivo de notícias"),tr("Send feedback","Enviar comentários"),tr("Help","Ajuda"),tr("Exit","Sair")};
+        case Sidebar:return {tr("Settings","Configurações"),tr("Share","Compartilhar"),tr("Search","Pesquisar"),tr("Home object","Objeto inicial"),tr("Go to object","Ir para objeto"),tr("Camera control","Controle da câmera"),tr("Time control","Controle do tempo"),tr("Script control","Controle do script"),tr("Speed control","Controle de velocidade"),tr("Browser","Navegador"),tr("Favorites","Favoritos"),tr("Eclipse finder","Buscador de eclipses"),tr("Installed add-ons","Complementos instalados"),tr("Get add-ons","Obter complementos"),tr("News archive","Arquivo de notícias"),tr("Send feedback","Enviar comentários"),tr("Help","Ajuda"),tr("Exit","Sair"),tr("Online content","Conteúdo online")};
         case Info:return {tr("Select","Selecionar"),tr("Go to","Ir para"),tr("Center","Centralizar"),tr("Follow","Seguir"),tr("Chase","Perseguir"),tr("Track","Rastrear"),tr("Sync orbit","Sincronizar órbita"),tr("Lock","Fixar"),tr("Land","Pousar"),tr("Add-ons","Complementos"),tr("Online info","Info online"),tr("Subsystem","Subsistema"),tr("Mark","Marcar")};
         case Camera:return {tr("Object mode","Modo de objeto"),tr("Camera mode","Modo de câmera"),tr("Center","Centralizar"),tr("Follow","Seguir"),tr("Track","Rastrear")};
         case Scripts:{std::vector<std::string> v{tr("Stop script","Parar script")};for(const auto& f:scriptFiles){auto i=f.rfind('/');v.push_back(f.substr(i==std::string::npos?0:i+1));}return v;}
@@ -299,6 +304,10 @@ std::vector<std::string> NavigationUI::rows()const{
         case AddonDetail:{const auto& e=addon.item();return {addon.installed(e.id)?tr("Already installed","Já instalado"):tr("Download and install","Baixar e instalar"),e.name,e.description,e.id,tr("Vita compatibility not guaranteed","Compatibilidade com Vita não garantida")};}
         case AddonTransfer:{unsigned b=addon.received(),t=addon.total();char msg[96];std::snprintf(msg,sizeof(msg),"%.2f / %.2f MiB",b/1048576.0,t/1048576.0);return {tr("Cancel","Cancelar"),tr("Working...","Processando..."),msg};}
         case AddonRestart:return {tr("Yes","Sim"),tr("Later","Depois")};
+        case OnlineHub:return {tr("Get add-ons","Obter complementos"),tr("NASA astronomy news","Notícias astronômicas NASA"),tr("Exoplanet archive","Catálogo de exoplanetas"),tr("Asteroid archive","Catálogo de asteroides"),tr("Comet archive","Catálogo de cometas"),tr("Refresh Voyager trajectories","Atualizar trajetórias Voyager"),tr("Guided tours","Visitas guiadas"),tr("Check app updates","Verificar atualizações"),tr("Online info","Info online")};
+        case OnlineContent:{std::vector<std::string> v;if(lastOnline==AddonManager::UpdateCheck&&addon.updateReady())v.push_back(tr("Download verified update","Baixar atualização verificada"));if(!addonStatus.empty())v.push_back(addonStatus);if(addon.cached())v.push_back(tr("Offline cached copy","Cópia salva offline"));const auto& r=addon.onlineRows();v.insert(v.end(),r.begin(),r.end());return v;}
+        case Guides:return {tr("Solar System tour","Passeio pelo Sistema Solar"),tr("Moons of Jupiter","Luas de Júpiter"),tr("Voyager missions","Missões Voyager"),tr("Deep sky tour","Passeio pelo céu profundo")};
+        case GuideSteps:{static const char* const tours[][9]={{"Sol/Mercury","Sol/Venus","Sol/Earth","Sol/Mars","Sol/Jupiter","Sol/Saturn","Sol/Uranus","Sol/Neptune",nullptr},{"Sol/Jupiter","Sol/Jupiter/Io","Sol/Jupiter/Europa","Sol/Jupiter/Ganymede","Sol/Jupiter/Callisto",nullptr},{"Sol/Voyager 1","Sol/Voyager 2",nullptr},{"M31","M42","M45","M51",nullptr}};std::vector<std::string> v;for(const auto* name:tours[std::min(guideIndex,3u)]){if(!name)break;v.push_back(name);}return v;}
         case Eclipses:return {tr("Solar eclipses - next year","Eclipses solares - próximo ano"),tr("Lunar eclipses - next year","Eclipses lunares - próximo ano")};
         case EclipseResults:return eclipseRows;
         case Speed:return {tr("Stop","Parar"),tr("Increase speed","Aumentar velocidade"),tr("Decrease speed","Diminuir velocidade"),tr("Reverse direction","Inverter direção"),tr("Speed: ","Velocidade: ")+std::to_string(astro::microLightYearsToKilometers(core.getSimulation()->getTargetSpeed()))+" km/s"};
@@ -328,13 +337,14 @@ std::vector<std::string> NavigationUI::rows()const{
 }
 std::string NavigationUI::footer()const{return page==Search?tr("Left/Right: character   X: add   Triangle: search","Esq/Dir: caractere   X: adicionar   Triângulo: buscar"):tr("X Select   O Back   L/R Page   Drag to scroll","X Selecionar   O Voltar   L/R Página   Arraste para rolar");}
 void NavigationUI::open(Page p){
+    if(p!=OnlineContent)menuPhoto("");
     if(page==None){savedPause=core.getSimulation()->getPauseState();core.getSimulation()->setPauseState(true);log("MENU pause entered");}
     page=p;row=p==Overlay?4:0;menuFirst=0;menuTouch=false;menuDrag=false;menuCarry=0;
     if(p==Logs){logLines=diagnosticLogRows();row=0;}
     if(p==Scripts){scriptFiles.clear();for(const char* dir:{"app0:scripts","ux0:data/CelestiaVita/scripts"}){DIR* d=opendir(dir);if(!d)continue;while(auto* e=readdir(d)){std::string f=e->d_name;if(f.size()>4&&(f.substr(f.size()-4)==".cel"||(f.size()>5&&f.substr(f.size()-5)==".celx")))scriptFiles.push_back(std::string(dir)+"/"+f);}closedir(d);}std::sort(scriptFiles.begin(),scriptFiles.end());}
     if(p==Addons){addonFiles.clear();for(const char* dir:{"app0:extras-standard","app0:extras","ux0:data/CelestiaVita/extras"}){DIR* d=opendir(dir);if(!d)continue;while(auto* e=readdir(d)){std::string f=e->d_name;if(f.empty()||f[0]=='.')continue;addonFiles.push_back(f+" | "+dir);}closedir(d);}std::sort(addonFiles.begin(),addonFiles.end());if(addonFiles.empty())addonFiles.push_back(tr("No add-ons found","Nenhum complemento encontrado"));}
 }
-void NavigationUI::close(){menuTouch=false;menuDrag=false;page=None;core.getSimulation()->setPauseState(savedPause);core.vitaResetClock();triangleStart=0;triangleLong=false;touchMoved=true;touchPinched=true;log("MENU resumed");}
+void NavigationUI::close(){menuPhoto("");menuTouch=false;menuDrag=false;page=None;core.getSimulation()->setPauseState(savedPause);core.vitaResetClock();triangleStart=0;triangleLong=false;touchMoved=true;touchPinched=true;log("MENU resumed");}
 void NavigationUI::back(){
     switch(page){
         case Overlay:close();break;
@@ -344,6 +354,10 @@ void NavigationUI::back(){
         case AddonStore:open(Sidebar);break;
         case AddonDetail:case AddonRestart:open(AddonStore);break;
         case AddonTransfer:addon.cancel();break;
+        case OnlineHub:open(Sidebar);break;
+        case OnlineContent:open(onlineBack);break;
+        case Guides:open(OnlineHub);break;
+        case GuideSteps:open(Guides);break;
         case EclipseResults:open(Eclipses);break;
         case Subsystem:open(Info);break;
         case Catalog:if(catalogBack==None)close();else open(catalogBack);break;
@@ -500,23 +514,28 @@ void NavigationUI::activate(){
             case 11:open(Eclipses);break;
             case 12:addonBack=Sidebar;open(Addons);break;
             case 13:open(AddonStore);if(addon.entries().empty())startAddonJob(AddonManager::Catalog);break;
-            case 14:openWeb("https://github.com/CelestiaProject/Celestia/releases");break;
+            case 14:showOnline(AddonManager::News,"",Sidebar);break;
             case 15:openWeb("https://github.com/joaopedr00000/CelestiaVita/issues");break;
             case 10:favoritesBack=Sidebar;open(Favorites);break;
             case 16:controlsBack=Sidebar;open(Controls);break;
             case 17:open(Exit);break;
+            case 18:open(OnlineHub);break;
             default:break;
         }break;
         case Info:{auto& sim=*core.getSimulation();auto s=sim.getSelection();if(s.empty())break;
             if(row==9){addonBack=Info;open(Addons);break;}
             if(row==11){open(Subsystem);break;}
             if(row==12){auto* u=sim.getUniverse();if(u->isMarked(s,1))u->unmarkObject(s,1);else u->markObject(s,MarkerRepresentation(MarkerRepresentation::Diamond,16,Color::White),1);core.getRenderer()->setRenderFlags(core.getRenderer()->getRenderFlags()|Renderer::ShowMarkers);close();break;}
-            if(row==10){std::string link=s.body()?s.body()->getInfoURL():std::string();if(link.compare(0,8,"https://")!=0&&link.compare(0,7,"http://")!=0)link="https://en.wikipedia.org/wiki/Special:Search?search="+Url::encodeString(s.getName());openWeb(link);break;}
+            if(row==10){showOnline(AddonManager::Wiki,s.getName(),Info);break;}
             close();switch(row){case 0:break;case 1:go();break;case 2:sim.centerSelection();break;case 3:sim.follow();break;case 4:sim.chase();break;case 5:sim.setTrackedObject(s);break;case 6:sim.geosynchronousFollow();break;case 7:sim.phaseLock();break;case 8:surface();break;}break;}
         case Camera:if(row<2){setObjectMode(row==0);open(Overlay);row=0;modeToastUntil=inputTime+1600000;}else{auto& sim=*core.getSimulation();if(sim.getSelection().empty())break;close();if(row==2)sim.centerSelection();else if(row==3)sim.follow();else sim.setTrackedObject(sim.getSelection());}break;
         case Speed:if(row<4){auto& sim=*core.getSimulation();float v=sim.getTargetSpeed();if(row==0)sim.setTargetSpeed(0);else if(row==1)sim.setTargetSpeed(v==0?astro::kilometersToMicroLightYears(1.0f):v*2);else if(row==2)sim.setTargetSpeed(v*0.5f);else sim.setTargetSpeed(-v);close();}break;
         case Scripts:if(row==0){close();core.cancelScript();}else if(row-1<scriptFiles.size()){auto f=scriptFiles[row-1];close();core.cancelScript();core.runScript(f);}break;
         case Addons:break;
+        case OnlineHub:switch(row){case 0:open(AddonStore);if(addon.entries().empty())startAddonJob(AddonManager::Catalog);break;case 1:showOnline(AddonManager::News);break;case 2:showOnline(AddonManager::Exoplanets);break;case 3:showOnline(AddonManager::Asteroids);break;case 4:showOnline(AddonManager::Comets);break;case 5:showOnline(AddonManager::Trajectories);break;case 6:open(Guides);break;case 7:showOnline(AddonManager::UpdateCheck);break;case 8:{auto s=core.getSimulation()->getSelection();if(!s.empty())showOnline(AddonManager::Wiki,s.getName());}break;}break;
+        case OnlineContent:if(row==0&&lastOnline==AddonManager::UpdateCheck&&addon.updateReady())showOnline(AddonManager::UpdateDownload);break;
+        case Guides:guideIndex=row;open(GuideSteps);break;
+        case GuideSteps:{auto v=rows();if(row<v.size()&&!resolve(v[row]).empty()){choose(v[row]);go();}}break;
         case AddonStore:if(row==0)startAddonJob(AddonManager::Catalog);else if(row==1)beginAddonInput();else{unsigned offset=addonStatus.empty()?2:3;if(row>=offset&&row-offset<addon.entries().size())startAddonJob(AddonManager::Metadata,addon.entries()[row-offset].id);}break;
         case AddonDetail:if(row==0&&!addon.installed(addon.item().id))startAddonJob(AddonManager::Install);break;
         case AddonTransfer:if(row==0)addon.cancel();break;
@@ -554,7 +573,7 @@ void NavigationUI::keepRowVisible(unsigned count){
 }
 bool NavigationUI::handle(const Input& raw,const Input& oldRaw,uint64_t t,float dt){
     inputTime=t;Input n=raw,o=oldRaw;
-    if(addon.busy()){auto job=addon.job();if(addon.poll()){if(addon.ok()){if(job==AddonManager::Catalog)open(AddonStore);else if(job==AddonManager::Metadata)open(AddonDetail);else{open(AddonRestart);row=1;}}else{addonStatus=addon.error();open(AddonStore);}}}
+    if(addon.busy()){auto job=addon.job();if(addon.poll()){if(job>=AddonManager::Wiki){if(!addon.ok())addonStatus=addon.error();if(job==AddonManager::Trajectories&&addon.ok()){open(AddonRestart);row=1;}else{open(OnlineContent);if(job==AddonManager::Wiki&&addon.ok())menuPhoto(addon.photo());}}else if(addon.ok()){if(job==AddonManager::Catalog)open(AddonStore);else if(job==AddonManager::Metadata)open(AddonDetail);else{open(AddonRestart);row=1;}}else{addonStatus=addon.error();open(AddonStore);}}}
     if(imeActive){pollSearch();return true;}
     if(page==Capture){const uint32_t p=raw.buttons&~oldRaw.buttons;if(p&Start){open(Remap);return true;}for(unsigned i=0;i<11;++i)if(p&bindings[i]){std::swap(bindings[i],bindings[remapIndex]);savePrefs();open(Remap);row=remapIndex;return true;}return true;}
     if(page==None){n.buttons=mapped(raw.buttons);o.buttons=mapped(oldRaw.buttons);}
@@ -689,7 +708,7 @@ void NavigationUI::draw(){
     if(page==Overlay&&inputTime<modeToastUntil)detail=objectMode?tr("Switched to object mode","Alternado para modo de objeto"):tr("Switched to camera mode","Alternado para modo de câmera");
     if(page==Info){auto s=core.getSimulation()->getSelection();if(!s.empty()){char b[96];std::snprintf(b,sizeof(b),"%s %.3f km",tr("Radius:","Raio:").c_str(),s.radius());detail=b;if(auto* body=s.body()){const auto* rotation=body->getRotationModel(core.getSimulation()->getTime());if(rotation&&rotation->isPeriodic()){char r[48];std::snprintf(r,sizeof(r)," | %s %.2f h",tr("Rotation:","Rotação:").c_str(),rotation->getPeriod()*24);detail+=r;}if(body->getAtmosphere())detail+=" | "+tr("Atmosphere","Atmosfera");}}}
     if(page==AddonTransfer){unsigned total=addon.total();detail=total?std::to_string(std::min(100u,unsigned(100.0*addon.received()/total)))+"%":"...";}
-    menuDraw(title(),v,row,footer(),menuFirst,page==Overlay?1:page==Sidebar?2:page==Info?3:page==AddonRestart?4:page==AddonTransfer?5:0,objectMode,detail);
+    menuDraw(title(),v,row,footer(),menuFirst,page==Overlay?1:page==Sidebar?2:page==Info?3:page==AddonRestart?4:page==AddonTransfer?5:page==OnlineContent&&lastOnline==AddonManager::Wiki&&!addon.photo().empty()?6:0,objectMode,detail);
 }
 void NavigationUI::labOverlayPage(unsigned which){if(page!=None)close();modeToastUntil=0;if(which==0){setObjectMode(true);open(Overlay);}else if(which==1){setObjectMode(false);open(Overlay);}else if(which==2)open(Sidebar);else if(which==3)open(Info);}
 bool NavigationUI::labSelect(const char* name,bool follow){

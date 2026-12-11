@@ -8,7 +8,7 @@ namespace vita {
 struct AddonEntry {std::string id,name,description,url,checksum,type;int minVersion=0;};
 class AddonManager {
 public:
-    enum Job{Idle,Catalog,Metadata,Install};
+    enum Job{Idle,Catalog,Metadata,Install,Wiki,News,Exoplanets,Asteroids,Comets,Trajectories,UpdateCheck,UpdateDownload};
     ~AddonManager();
     bool start(Job,const std::string& id="",const std::string& language="en");
     void cancel(){cancelled.store(true);}
@@ -21,6 +21,10 @@ public:
     const AddonEntry& item()const{return selected;}
     const std::string& error()const{return failure;}
     bool ok()const{return success;}
+    const std::vector<std::string>& onlineRows()const{return content;}
+    const std::string& photo()const{return photoFile;}
+    bool cached()const{return cacheUsed;}
+    bool updateReady()const{return !releaseUrl.empty();}
     bool installed(const std::string&)const;
     static std::vector<std::string> extraDirectories();
 private:
@@ -32,6 +36,9 @@ private:
     std::string requestId,lang,failure;
     std::vector<AddonEntry> catalog;
     AddonEntry selected;
+    std::vector<std::string> content;
+    std::string photoFile,releaseUrl,releaseDigest;
+    bool cacheUsed=false;
     bool success=false;
 };
 }

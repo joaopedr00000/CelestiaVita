@@ -19,7 +19,7 @@ public:
     bool selfTest();
     bool labSelect(const char* name,bool follow=false);
 private:
-    enum Page {None,Overlay,Sidebar,Info,Camera,Speed,Subsystem,Scripts,Addons,AddonStore,AddonDetail,AddonTransfer,AddonRestart,Eclipses,EclipseResults,Pause,Catalog,Objects,Search,Results,Favorites,Settings,Navigation,Controls,Remap,Capture,Restore,Language,Advanced,Logs,About,Exit};
+    enum Page {None,Overlay,Sidebar,Info,Camera,Speed,Subsystem,Scripts,Addons,AddonStore,AddonDetail,AddonTransfer,AddonRestart,OnlineHub,OnlineContent,Guides,GuideSteps,Eclipses,EclipseResults,Pause,Catalog,Objects,Search,Results,Favorites,Settings,Navigation,Controls,Remap,Capture,Restore,Language,Advanced,Logs,About,Exit};
     CelestiaCore& core;
     Page page=None, catalogBack=Pause, controlsBack=Settings, searchBack=Catalog;
     bool imeActive=false;
@@ -51,6 +51,11 @@ private:
     AddonManager addon;
     bool addonInput=false;
     std::string addonStatus;
+    Page onlineBack=OnlineHub;
+    AddonManager::Job lastOnline=AddonManager::Idle;
+    unsigned guideIndex=0;
+    void showOnline(AddonManager::Job,const std::string& id="",Page back=OnlineHub);
+    void showGuideStep(unsigned);
     void startAddonJob(AddonManager::Job,const std::string& id="");
     void beginAddonInput();
     bool goAfterSearch=false;

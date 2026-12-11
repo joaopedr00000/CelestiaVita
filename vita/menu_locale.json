@@ -1012,5 +1012,101 @@
     "Échec du redémarrage ; rouvrez l’app",
     "Riavvio fallito; riapri l’app",
     "Neustart fehlgeschlagen; App neu öffnen"
+  ],
+  "Online content": [
+    "Contenido en línea",
+    "Contenu en ligne",
+    "Contenuti online",
+    "Online-Inhalte"
+  ],
+  "Online library": [
+    "Biblioteca en línea",
+    "Bibliothèque en ligne",
+    "Biblioteca online",
+    "Online-Bibliothek"
+  ],
+  "Guided tours": [
+    "Visitas guiadas",
+    "Visites guidées",
+    "Visite guidate",
+    "Geführte Touren"
+  ],
+  "Select a destination": [
+    "Selecciona un destino",
+    "Choisir une destination",
+    "Seleziona una destinazione",
+    "Ziel auswählen"
+  ],
+  "NASA astronomy news": [
+    "Noticias astronómicas NASA",
+    "Actualités astronomiques NASA",
+    "Notizie astronomiche NASA",
+    "NASA-Astronomienachrichten"
+  ],
+  "Exoplanet archive": [
+    "Archivo de exoplanetas",
+    "Catalogue des exoplanètes",
+    "Catalogo esopianeti",
+    "Exoplanetenkatalog"
+  ],
+  "Asteroid archive": [
+    "Archivo de asteroides",
+    "Catalogue des astéroïdes",
+    "Catalogo asteroidi",
+    "Asteroidenkatalog"
+  ],
+  "Comet archive": [
+    "Archivo de cometas",
+    "Catalogue des comètes",
+    "Catalogo comete",
+    "Kometenkatalog"
+  ],
+  "Refresh Voyager trajectories": [
+    "Actualizar trayectorias Voyager",
+    "Actualiser les trajectoires Voyager",
+    "Aggiorna traiettorie Voyager",
+    "Voyager-Bahnen aktualisieren"
+  ],
+  "Check app updates": [
+    "Buscar actualizaciones",
+    "Rechercher des mises à jour",
+    "Controlla aggiornamenti",
+    "Updates prüfen"
+  ],
+  "Download verified update": [
+    "Descargar actualización verificada",
+    "Télécharger la mise à jour vérifiée",
+    "Scarica aggiornamento verificato",
+    "Geprüftes Update herunterladen"
+  ],
+  "Offline cached copy": [
+    "Copia sin conexión",
+    "Copie hors ligne",
+    "Copia offline",
+    "Offline-Kopie"
+  ],
+  "Solar System tour": [
+    "Visita al Sistema Solar",
+    "Visite du Système solaire",
+    "Tour del Sistema Solare",
+    "Sonnensystem-Tour"
+  ],
+  "Moons of Jupiter": [
+    "Lunas de Júpiter",
+    "Lunes de Jupiter",
+    "Lune di Giove",
+    "Jupitermonde"
+  ],
+  "Voyager missions": [
+    "Misiones Voyager",
+    "Missions Voyager",
+    "Missioni Voyager",
+    "Voyager-Missionen"
+  ],
+  "Deep sky tour": [
+    "Visita al cielo profundo",
+    "Visite du ciel profond",
+    "Tour del cielo profondo",
+    "Deep-Sky-Tour"
   ]
 }

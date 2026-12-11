@@ -1,3 +1,5 @@
+#include <celengine/image.h>
+#include <memory>
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "platform.h"
 #include <vitaGL.h>
@@ -264,7 +266,7 @@ void logMemory(){
 namespace {
 GLuint loadingBackground=0, loadingText=0;
 unsigned loadingLanguage=0, previousDots=3;
-GLuint menuFont=0,menuIcons=0;
+GLuint menuFont=0,menuIcons=0,onlinePhoto=0;float photoW=0,photoH=0;
 GLuint pauseTexture=0;
 uint64_t loadingEpoch=0;
 GLuint readRawTexture(const char* path,int w,int h,GLenum format){
@@ -462,7 +464,7 @@ void drawFrozenMenuBackground(){
     glMatrixMode(GL_MODELVIEW);glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
 }
 void releaseFrozenMenuBackground(){if(pauseTexture){glFinish();glDeleteTextures(1,&pauseTexture);pauseTexture=0;}}
-void menuEnd(){releaseFrozenMenuBackground();if(menuFont){glFinish();glDeleteTextures(1,&menuFont);menuFont=0;}if(menuIcons){glDeleteTextures(1,&menuIcons);menuIcons=0;}}
+void menuEnd(){menuPhoto("");releaseFrozenMenuBackground();if(menuFont){glFinish();glDeleteTextures(1,&menuFont);menuFont=0;}if(menuIcons){glDeleteTextures(1,&menuIcons);menuIcons=0;}}
 namespace {
 void menuRect(float x,float y,float w,float h,float r,float g,float b,float a){
     glDisable(GL_TEXTURE_2D);glColor4f(r,g,b,a);
@@ -513,6 +515,14 @@ void toolbarIcon(unsigned i,float x,float y,bool object){
 }
 
 }
+void menuPhoto(const std::string& filename){
+    if(onlinePhoto){glFinish();glDeleteTextures(1,&onlinePhoto);onlinePhoto=0;}
+    if(filename.empty())return;
+    std::unique_ptr<Image> im(LoadImageFromFile(filename));if(!im||im->getWidth()<1||im->getHeight()<1||im->getWidth()>512||im->getHeight()>512||im->isCompressed())return;
+    const int w=im->getWidth(),h=im->getHeight(),components=im->getComponents();if(components!=3&&components!=4)return;
+    std::vector<unsigned char> pixels(512*512*4,0);for(int y=0;y<h;++y){auto* src=im->getPixelRow(y);for(int x=0;x<w;++x){auto* dst=&pixels[(y*512+x)*4];dst[0]=src[x*components];dst[1]=src[x*components+1];dst[2]=src[x*components+2];dst[3]=components==4?src[x*components+3]:255;}}
+    glGenTextures(1,&onlinePhoto);glBindTexture(GL_TEXTURE_2D,onlinePhoto);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,512,512,0,GL_RGBA,GL_UNSIGNED_BYTE,pixels.data());photoW=w;photoH=h;
+}
 void menuDraw(const std::string& title,const std::vector<std::string>& rows,unsigned selected,const std::string& footer,unsigned first,unsigned style,bool objectMode,const std::string& detail){
     if(!menuFont)return;
     glViewport(0,0,960,544);
@@ -551,7 +561,7 @@ void menuDraw(const std::string& title,const std::vector<std::string>& rows,unsi
         for(unsigned i=first;i<rows.size()&&i<first+8;++i){float y=120+42.0f*(i-first);
             if(i==selected)rounded(558,y,376,40,8,0.18f,0.18f,0.20f,1);
             const bool disabled=rows[i].find("(unavailable)")!=std::string::npos||rows[i].find("(indispon")!=std::string::npos;
-            static const unsigned sidebarIds[]={6,7,3,8,9,1,10,11,12,13,14,15,16,17,18,19,20,21};iconDraw(sidebarIds[i],580,y+20,27,disabled?0.45f:1);
+            static const unsigned sidebarIds[]={6,7,3,8,9,1,10,11,12,13,14,15,16,17,18,19,20,21,13};iconDraw(sidebarIds[i],580,y+20,27,disabled?0.45f:1);
             menuText(608,y+5,rows[i],0.76f,31,disabled?0.43f:1);
             if(i==0||i==4||i==8||i==11||i==14)menuRect(608,y+40,325,1,0.22f,0.22f,0.23f,1);
         }
@@ -579,7 +589,7 @@ void menuDraw(const std::string& title,const std::vector<std::string>& rows,unsi
             if(detail.size()&&detail[0]=='#')secondary="Catalog ID "+detail.substr(1);
             else {const auto last=detail.rfind('/');if(last!=std::string::npos)secondary=detail.substr(0,last);}
             menuText(114,y+21,secondary,0.56f,90,0.66f);
-        }else menuText(112,y+4,rows[i],0.93f,56);
+        }else menuText(112,y+4,rows[i],style==6&&onlinePhoto?0.72f:0.93f,style==6&&onlinePhoto?49:56);
         if(i==selected)menuText(811,y+6,">",0.75f,1);
     }
     if(rows.size()>maxRows){
@@ -588,6 +598,7 @@ void menuDraw(const std::string& title,const std::vector<std::string>& rows,unsi
         menuRect(851,120,5,336,0.18f,0.25f,0.34f,1);
         menuRect(848,top,11,height,0.42f,0.70f,0.86f,1);
     }
+    if(style==6&&onlinePhoto){rounded(625,128,214,312,12,0.13f,0.13f,0.15f,1);const float scale=std::min(194.0f/photoW,290.0f/photoH);float ww=photoW*scale,hh=photoH*scale;glEnable(GL_TEXTURE_2D);glBindTexture(GL_TEXTURE_2D,onlinePhoto);glColor4f(1,1,1,1);quad(732-ww/2,284-hh/2,ww,hh,0,0,photoW/512,photoH/512);glDisable(GL_TEXTURE_2D);}
     if(style==5){float progress=std::max(0.0f,std::min(100.0f,float(std::atof(detail.c_str()))));rounded(120,306,720,24,12,0.20f,0.20f,0.23f,1);if(progress>1)rounded(120,306,720*progress/100,24,std::min(12.0f,360*progress/100),0.27f,0.40f,0.96f,1);menuText(440,340,detail,0.85f,12);}
     menuRect(100,463,760,1,0.30f,0.43f,0.54f,0.55f);
     char count[64];std::snprintf(count,sizeof(count),"%u / %u",rows.empty()?0:selected+1,(unsigned)rows.size());

@@ -1,7 +1,7 @@
 name: Vita port development compile
 on:
   push:
-    branches: [vita-port, vita-addons]
+    branches: [vita-port, vita-addons, vita-online]
     paths: ['vita/**', '.github/workflows/vita-port.yml']
   workflow_dispatch:
 concurrency:
