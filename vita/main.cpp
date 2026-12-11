@@ -299,11 +299,13 @@ int main(){
     else vita::log("PRELOAD disabled for A/B test");
     const bool lab=markerExists("ux0:data/CelestiaVita/lab.enable");
     const bool bench=!lab&&markerExists("ux0:data/CelestiaVita/benchmark.enable");
-    const char* benchCases[]={"Sol/Earth","Sol/Jupiter","Sol/Saturn","Sol/Neptune","Sol/Earth/ISS","Sol/Earth/Hubble","Halley","Via lactea","M31"};
+    const char* benchCases[]={"Sol/Earth","Sol/Earth","Sol/Jupiter","Sol/Saturn","Sol/Neptune","Sol/Earth/ISS","Sol/Earth/Hubble","Halley","Via lactea","M31"};
+    const char* benchLabels[]={"Earth_orbit","Earth_surface","Jupiter","Saturn","Neptune","ISS","Hubble","Halley","Milky_Way","M31"};
     const unsigned benchCount=sizeof(benchCases)/sizeof(benchCases[0]);
-    unsigned benchIndex=0,benchBegin=0; bool benchActive=false,benchDone=false;
+    unsigned benchIndex=0,benchBegin=0,benchMisses=0; bool benchActive=false,benchDone=false;
+    uint64_t benchPreviousFrame=0;
     std::vector<uint64_t> benchSamples;benchSamples.reserve(300);
-    if(bench){char msg[160];std::snprintf(msg,sizeof(msg),"BENCH start resolution=960x544 mips=%d depth_merge=%d",int(vita::offlineMipsEnabled()),int(vita::depthMergeEnabled()));vita::log(msg);}
+    if(bench){core->getSimulation()->setTime(2461385.675);core->getSimulation()->setTimeScale(0.0);char msg[160];std::snprintf(msg,sizeof(msg),"BENCH start resolution=960x544 mips=%d depth_merge=%d",int(vita::offlineMipsEnabled()),int(vita::depthMergeEnabled()));vita::log(msg);}
     const bool limitLab=markerExists("ux0:data/CelestiaVita/limit-lab.enable");
     vita::initNeon(limitLab&&markerExists("ux0:data/CelestiaVita/neon-scalar.enable"));
     if(lab){
@@ -367,12 +369,18 @@ int main(){
             sumWork=sumWait=peakWork=0;overBudget=0;
             continue;
         }
-        if(menuEntered){vita::releaseFrozenMenuBackground();vita::reportRenderStages(frames);vita::reportModels(frames);menuEntered=frozenMenu=false;}
+        if(menuEntered){benchPreviousFrame=0;vita::releaseFrozenMenuBackground();vita::reportRenderStages(frames);vita::reportModels(frames);menuEntered=frozenMenu=false;}
         menuFrames=0;menuPeak=0;
         if(bench&&!benchDone&&frames>=10&&!benchActive){
             if(benchIndex>=benchCount){benchDone=true;vita::log("BENCH complete");}
             else if(!ui.labSelect(benchCases[benchIndex],true)){char msg[160];std::snprintf(msg,sizeof(msg),"BENCH skip missing=%s",benchCases[benchIndex++]);vita::log(msg);}
-            else{benchActive=true;benchBegin=frames;benchSamples.clear();char msg[160];std::snprintf(msg,sizeof(msg),"BENCH scene=%s warmup_frames=180 sample_frames=300",benchCases[benchIndex]);vita::log(msg);}
+            else{
+                auto& sim=*core->getSimulation();
+                // Earth surface follows the preceding Earth-orbit scenario.
+                if(benchIndex==1){sim.setTrackedObject(Selection());sim.geosynchronousFollow();sim.gotoSurface(5.0);}
+                benchActive=true;benchBegin=frames;benchSamples.clear();benchPreviousFrame=0;benchMisses=0;
+                char msg[160];std::snprintf(msg,sizeof(msg),"BENCH scene=%s warmup_frames=180 sample_frames=300",benchLabels[benchIndex]);vita::log(msg);
+            }
         }
         if(benchActive&&frames-benchBegin<180)core->getSimulation()->update(0.1);
         if(lab&&!labFinished&&frames>=10){
@@ -493,12 +501,13 @@ int main(){
         const uint64_t frameEnd=sceKernelGetProcessTimeWide();
         sumWork+=workUs;sumWait+=frameEnd-workEnd;
         if(benchActive&&frames-benchBegin>180){
-            benchSamples.push_back(frameEnd-frameStart);
+            if(benchPreviousFrame){benchSamples.push_back(frameStart-benchPreviousFrame);if(workUs>frameBudgetUs)++benchMisses;}
+            benchPreviousFrame=frameStart;
             if(benchSamples.size()==300){
-                std::sort(benchSamples.begin(),benchSamples.end());uint64_t total=0,slow=0;unsigned misses=0;
-                for(auto v:benchSamples){total+=v;if(v>frameBudgetUs)++misses;}
+                std::sort(benchSamples.begin(),benchSamples.end());uint64_t total=0,slow=0;
+                for(auto v:benchSamples)total+=v;
                 for(unsigned i=297;i<300;++i)slow+=benchSamples[i];
-                char msg[300];std::snprintf(msg,sizeof(msg),"BENCH_RESULT scene=%s frames=300 fps=%.3f low1=%.3f p95_ms=%.3f p99_ms=%.3f peak_ms=%.3f over_budget=%u",benchCases[benchIndex],300000000.0/total,3000000.0/slow,benchSamples[284]/1000.0,benchSamples[296]/1000.0,benchSamples.back()/1000.0,misses);vita::log(msg);vita::logMemory();
+                char msg[300];std::snprintf(msg,sizeof(msg),"BENCH_RESULT scene=%s frames=300 fps=%.3f low1=%.3f p95_ms=%.3f p99_ms=%.3f peak_ms=%.3f over_budget=%u",benchLabels[benchIndex],300000000.0/total,3000000.0/slow,benchSamples[284]/1000.0,benchSamples[296]/1000.0,benchSamples.back()/1000.0,benchMisses);vita::log(msg);vita::logMemory();
                 benchActive=false;++benchIndex;
             }
         }
