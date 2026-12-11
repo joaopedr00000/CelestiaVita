@@ -178,7 +178,7 @@ int simulationWorker(SceSize args,void* argp){
     try{
         task->ok=task->core->initSimulation(task->config,nullptr,task->progress);
     }catch(const std::exception& e){vita::log(e.what());}
-    catch(...){vita::log("B21: simulation worker exception");}
+    catch(...){vita::log("B22: simulation worker exception");}
     task->done.store(true,std::memory_order_release);
     return 0;
 }
@@ -188,22 +188,22 @@ bool loadSimulation(CelestiaCore& core,const std::string& config,Logger& progres
     SimulationLoad* arg=&task;
     SceUID thread=sceKernelCreateThread("CelestiaCatalogLoad",simulationWorker,0x10000100,1024*1024,0,0,nullptr);
     if(thread<0){
-        vita::log("B21: worker unavailable; synchronous loading fallback");
+        vita::log("B22: worker unavailable; synchronous loading fallback");
         return core.initSimulation(&config,nullptr,&progress);
     }
     if(sceKernelStartThread(thread,sizeof(arg),&arg)<0){
         sceKernelDeleteThread(thread);
-        vita::log("B21: worker start failed; synchronous loading fallback");
+        vita::log("B22: worker start failed; synchronous loading fallback");
         return core.initSimulation(&config,nullptr,&progress);
     }
-    vita::log("B21: simulation worker started");
+    vita::log("B22: simulation worker started");
     while(!task.done.load(std::memory_order_acquire)){
         vita::loadingDraw();
         sceKernelDelayThread(16000);
     }
     sceKernelWaitThreadEnd(thread,nullptr,nullptr);
     sceKernelDeleteThread(thread);
-    vita::log("B21: simulation worker joined");
+    vita::log("B22: simulation worker joined");
     return task.ok;
 }
 void key(CelestiaCore& c, uint32_t now,uint32_t old,uint32_t button,int k) {
@@ -217,35 +217,35 @@ void command(CelestiaCore& c,uint32_t pressed,uint32_t button,char k){
 int main(){
     try {
     vita::beginLog();
-    vita::log("=== Celestia Vita B21 startup ===");
+    vita::log("=== Celestia Vita B22 startup ===");
     char heapMsg[100];
-    std::snprintf(heapMsg,sizeof(heapMsg),"B21: configured newlib heap %u MiB",_newlib_heap_size_user/(1024u*1024u));
+    std::snprintf(heapMsg,sizeof(heapMsg),"B22: configured newlib heap %u MiB",_newlib_heap_size_user/(1024u*1024u));
     vita::log(heapMsg);
     SceKernelFreeMemorySizeInfo mem{};
     mem.size=sizeof(mem);
     const int memResult=sceKernelGetFreeMemorySize(&mem);
     if(memResult>=0){
         char info[160];
-        std::snprintf(info,sizeof(info),"B21: free user=%u MiB CDRAM=%u MiB phycont=%u MiB",
+        std::snprintf(info,sizeof(info),"B22: free user=%u MiB CDRAM=%u MiB phycont=%u MiB",
             (unsigned)mem.size_user/(1024u*1024u),
             (unsigned)mem.size_cdram/(1024u*1024u),
             (unsigned)mem.size_phycont/(1024u*1024u));
         vita::log(info);
     }else{
-        vita::log("B21: system free-memory query unavailable");
+        vita::log("B22: system free-memory query unavailable");
     }
     if(chdir("app0:")!=0){vita::log("Cannot enter app0");return 1;}
     const bool cpuLab=markerExists("ux0:data/CelestiaVita/lab.cpu");
     if(!cpuLab&&!vita::start())return 1;
-    vita::log("B21: constructing core");
+    vita::log("B22: constructing core");
     ErrorLog errors; Logger progress;
     std::unique_ptr<CelestiaCore> core(new CelestiaCore());
-    vita::log("B21: core constructed");
+    vita::log("B22: core constructed");
     core->setAlerter(&errors);
     const std::string config("celestia.cfg");
-    vita::log("B21: initSimulation begin");
+    vita::log("B22: initSimulation begin");
     if(!loadSimulation(*core,config,progress,cpuLab)){if(!cpuLab)vita::loadingEnd();vita::log("Simulation init failed");return 2;}
-    vita::log("B21: initSimulation OK");
+    vita::log("B22: initSimulation OK");
     if(cpuLab){
         Simulation& sim=*core->getSimulation();
         sim.setTime(astro::TTtoTDB(astro::TAItoTT(astro::JDUTCtoTAI(2461383.5))));
@@ -268,9 +268,9 @@ int main(){
     }
     vita::loadingEnd();
     core->resize(960,544);
-    vita::log("B21: resize OK, initRenderer begin");
+    vita::log("B22: resize OK, initRenderer begin");
     if(!core->initRenderer()){vita::log("Renderer init failed");return 3;}
-    vita::log("B21: initRenderer OK");
+    vita::log("B22: initRenderer OK");
     auto* renderer=core->getRenderer();
     renderer->setRenderFlags(renderer->getRenderFlags()|Renderer::ShowAtmospheres|Renderer::ShowGalaxies|Renderer::ShowGlobulars|Renderer::ShowNebulae|Renderer::ShowOpenClusters);
     renderer->setLabelMode(renderer->getLabelMode()|Renderer::OpenClusterLabels);
@@ -278,9 +278,9 @@ int main(){
     auto* dso=core->getSimulation()->getUniverse()->getDSOCatalog();
     if(dso){char msg[120];std::snprintf(msg,sizeof(msg),"DSO_CATALOG loaded=%u milky_way=%d",dso->size(),int(dso->find("Milky Way")!=nullptr));vita::log(msg);}
     vita::updateClockZone(*core);
-    vita::log("B21: core start begin");
+    vita::log("B22: core start begin");
     core->start(vita::currentTdb());
-    vita::log("B21: core start OK");
+    vita::log("B22: core start OK");
     // Keep the original comet dust-tail rendering active after startup scripts.
     // Diagnostic masks are opt-in and never change the normal visual profile.
     auto flags=renderer->getRenderFlags()|Renderer::ShowCometTails;
@@ -299,15 +299,20 @@ int main(){
     if(!markerExists("ux0:data/CelestiaVita/no-preload.enable"))warmSolarTextures(*core->getSimulation());
     else vita::log("PRELOAD disabled for A/B test");
     const bool lab=markerExists("ux0:data/CelestiaVita/lab.enable");
-    const bool bench=!lab&&markerExists("ux0:data/CelestiaVita/benchmark.enable");
+    const bool hubbleBench=!lab&&markerExists("ux0:data/CelestiaVita/hubble-bench.enable");
+    const bool bench=!lab&&(hubbleBench||markerExists("ux0:data/CelestiaVita/benchmark.enable"));
     const char* benchCases[]={"Sol/Earth","Sol/Earth","Sol/Jupiter","Sol/Saturn","Sol/Neptune","Sol/Earth/ISS","Sol/Earth/Hubble","Halley","Via lactea","M31"};
     const char* benchLabels[]={"Earth_orbit","Earth_surface","Jupiter","Saturn","Neptune","ISS","Hubble","Halley","Milky_Way","M31"};
-    const unsigned benchCount=sizeof(benchCases)/sizeof(benchCases[0]);
+    const unsigned benchCount=hubbleBench?1u:sizeof(benchCases)/sizeof(benchCases[0]);
+    if(hubbleBench){benchCases[0]="Sol/Earth/Hubble";benchLabels[0]="Hubble_35m";}
     unsigned benchIndex=0,benchBegin=0,benchMisses=0; bool benchActive=false,benchDone=false;
     uint64_t benchPreviousFrame=0;
     std::vector<uint64_t> benchSamples;benchSamples.reserve(300);
+    uint64_t benchCPU=0,benchDraw=0,benchSwap=0,benchSync=0;bool measureLog=false;
+    uint64_t previousFrame=0;std::vector<uint64_t> cadence;cadence.reserve(128);
     if(bench){core->getSimulation()->setTime(2461385.675);core->getSimulation()->setTimeScale(0.0);char msg[160];std::snprintf(msg,sizeof(msg),"BENCH start resolution=960x544 mips=%d depth_merge=%d",int(vita::offlineMipsEnabled()),int(vita::depthMergeEnabled()));vita::log(msg);}
     const bool limitLab=markerExists("ux0:data/CelestiaVita/limit-lab.enable");
+    if(hubbleBench){char msg[120];std::snprintf(msg,sizeof(msg),"HUBBLE_BENCH mode=%d target_distance_m=35 uncapped=%d",vita::hubbleModelMode(),int(limitLab));vita::log(msg);}
     vita::initNeon(limitLab&&markerExists("ux0:data/CelestiaVita/neon-scalar.enable"));
     if(lab){
         FILE* f=std::fopen("app0:data/archive-test-id.txt","r");unsigned id=0;
@@ -320,7 +325,7 @@ int main(){
     struct WorkerGuard { bool active; ~WorkerGuard(){if(active)vita::stopStarWorkers();} };
     // Native multicore is always attempted; CPU3 is optional and probed.
     WorkerGuard workers{true};
-    vita::log("B21 scheduler=adaptive exact_star_cache=1 model_batching=1");
+    vita::log("B22 scheduler=adaptive exact_star_cache=1 model_batching=1");
     const bool cpu3Trial=bench&&markerExists("ux0:data/CelestiaVita/bench-no-cpu3.enable");
     if(cpu3Trial)vita::log("BENCH CPU3 disabled; three user cores remain enabled");
     if(!vita::startStarWorkers(!cpu3Trial))vita::log("CPUPOOL unavailable; original serial path");
@@ -355,6 +360,8 @@ int main(){
         old=now;
         if(ui.quitting())break;
         if(ui.paused()){
+            if(measureLog){vita::setLogMeasurement(false);measureLog=false;benchSamples.clear();benchPreviousFrame=0;benchCPU=benchDraw=benchSwap=benchSync=0;}
+            previousFrame=0;cadence.clear();
             // No tick or simulation update while the menu is open.
             if(!menuEntered){core->draw();frozenMenu=vita::freezeMenuBackground();menuEntered=true;}
             else if(frozenMenu)vita::drawFrozenMenuBackground();else core->draw();
@@ -380,12 +387,13 @@ int main(){
             else{
                 auto& sim=*core->getSimulation();
                 // Earth surface follows the preceding Earth-orbit scenario.
-                if(benchIndex==1){sim.setTrackedObject(Selection());sim.geosynchronousFollow();sim.gotoSurface(5.0);}
-                benchActive=true;benchBegin=frames;benchSamples.clear();benchPreviousFrame=0;benchMisses=0;
+                if(!hubbleBench&&benchIndex==1){sim.setTrackedObject(Selection());sim.geosynchronousFollow();sim.gotoSurface(5.0);}
+                benchActive=true;benchBegin=frames;benchSamples.clear();benchPreviousFrame=0;benchMisses=0;benchCPU=benchDraw=benchSwap=benchSync=0;
                 char msg[160];std::snprintf(msg,sizeof(msg),"BENCH scene=%s warmup_frames=180 sample_frames=300",benchLabels[benchIndex]);vita::log(msg);
             }
         }
         if(benchActive&&frames-benchBegin<180)core->getSimulation()->update(0.1);
+        if(benchActive&&frames-benchBegin>=180&&!measureLog){vita::setLogMeasurement(true);measureLog=true;}
         if(lab&&!labFinished&&frames>=10){
             Simulation& sim=*core->getSimulation();
             if(travelFrame==0){
@@ -429,11 +437,11 @@ int main(){
                 sim.update(0.1);
             }
         }
-        if(first)vita::log("B21: first tick begin");
+        if(first)vita::log("B22: first tick begin");
         const uint64_t tickStart=sceKernelGetProcessTimeWide();
         core->tick();
         const uint64_t drawStart=sceKernelGetProcessTimeWide();
-        if(first)vita::log("B21: first draw begin");
+        if(first)vita::log("B22: first draw begin");
         DeepSkyObject* selectedDSO=core->getSimulation()->getSelection().deepsky();
         const bool dsoChanged=selectedDSO!=lastDrawDSO;
         if(dsoChanged&&selectedDSO)vita::log("DSO_FRAME first draw begin");
@@ -446,11 +454,11 @@ int main(){
         const uint64_t syncStart=sceKernelGetProcessTimeWide();
         if(gpuSync)glFinish();
         const uint64_t swapStart=sceKernelGetProcessTimeWide();
-        if(first)vita::log("B21: first draw OK, swap begin");
+        if(first)vita::log("B22: first draw OK, swap begin");
         vita::swap();
         const uint64_t cacheStart=sceKernelGetProcessTimeWide();
         vita::glCheckpoint("swap_complete");
-        if(first){vita::log("B21: first frame OK");first=false;
+        if(first){vita::log("B22: first frame OK");first=false;
             if(lab){core->draw();if(vita::freezeMenuBackground()){vita::drawFrozenMenuBackground();vita::releaseFrozenMenuBackground();vita::log("LAB MENU snapshot exercised");}else vita::log("LAB MENU snapshot fallback");if(!ui.selfTest()){vita::log("LAB FAIL menu/control self-test");return 9;}vita::swap();}
         }
         ++frames;
@@ -504,16 +512,24 @@ int main(){
         const uint64_t frameEnd=sceKernelGetProcessTimeWide();
         sumWork+=workUs;sumWait+=frameEnd-workEnd;
         if(benchActive&&frames-benchBegin>180){
-            if(benchPreviousFrame){benchSamples.push_back(frameStart-benchPreviousFrame);if(workUs>frameBudgetUs)++benchMisses;}
+            if(hubbleBench){
+                const auto& sim=*core->getSimulation();const auto sel=sim.getSelection();
+                const double m=1000.0*astro::microLightYearsToKilometers((sim.getObserver().getPosition()-sel.getPosition(sim.getTime())).length());
+                if(!std::isfinite(m)||std::abs(m-35.0)>0.5){vita::setLogMeasurement(false);measureLog=false;vita::log("BENCH FAIL Hubble distance outside 35m +/-0.5m");benchDone=true;benchActive=false;continue;}
+            }
+            if(benchPreviousFrame){benchSamples.push_back(frameStart-benchPreviousFrame);if(workUs>frameBudgetUs)++benchMisses;benchCPU+=syncStart-frameStart;benchDraw+=syncStart-drawStart;benchSwap+=cacheStart-swapStart;benchSync+=swapStart-syncStart;}
             benchPreviousFrame=frameStart;
             if(benchSamples.size()==300){
                 std::sort(benchSamples.begin(),benchSamples.end());uint64_t total=0,slow=0;
                 for(auto v:benchSamples)total+=v;
                 for(unsigned i=297;i<300;++i)slow+=benchSamples[i];
                 char msg[300];std::snprintf(msg,sizeof(msg),"BENCH_RESULT scene=%s frames=300 fps=%.3f low1=%.3f p95_ms=%.3f p99_ms=%.3f peak_ms=%.3f over_budget=%u",benchLabels[benchIndex],300000000.0/total,3000000.0/slow,benchSamples[284]/1000.0,benchSamples[296]/1000.0,benchSamples.back()/1000.0,benchMisses);vita::log(msg);vita::logMemory();
-                benchActive=false;++benchIndex;
+                char phases[200];std::snprintf(phases,sizeof(phases),"BENCH_PHASE scene=%s cpu_submit_ms=%.3f draw_ms=%.3f swap_ms=%.3f gpu_sync_ms=%.3f",benchLabels[benchIndex],benchCPU/300000.0,benchDraw/300000.0,benchSwap/300000.0,benchSync/300000.0);vita::log(phases);
+                vita::setLogMeasurement(false);measureLog=false;benchActive=false;++benchIndex;
             }
         }
+        if(previousFrame)cadence.push_back(frameStart-previousFrame);
+        previousFrame=frameStart;
         ++sampled;
         sumInput+=tickStart-frameStart;sumTick+=drawStart-tickStart;sumDraw+=syncStart-drawStart;
         sumSync+=swapStart-syncStart;sumSwap+=cacheStart-swapStart;sumCache+=workEnd-cacheStart;
@@ -522,6 +538,13 @@ int main(){
             char msg[400];const double div=1000.0*sampled;
             std::snprintf(msg,sizeof(msg),"PERF frames=%u count=%u fps=%.2f input_ms=%.3f tick_ms=%.3f draw_submit_ms=%.3f gpu_sync_ms=%.3f swap_ms=%.3f cache_ms=%.3f peak_frame_ms=%.3f cpu_mhz=%d gpu_mhz=%d bus_mhz=%d",frames,sampled,sampled*1000000.0/(frameEnd-windowStart),sumInput/div,sumTick/div,sumDraw/div,sumSync/div,sumSwap/div,sumCache/div,peak/1000.0,scePowerGetArmClockFrequency(),scePowerGetGpuClockFrequency(),scePowerGetBusClockFrequency());
             vita::log(msg);
+            if(!cadence.empty()){
+                std::sort(cadence.begin(),cadence.end());
+                const size_t n=cadence.size();
+                const double p95=cadence[(95*n+99)/100-1]/1000.0,p99=cadence[(99*n+99)/100-1]/1000.0;
+                std::snprintf(msg,sizeof(msg),"PERF_TAIL frames=%u samples=%u p95_ms=%.3f p99_ms=%.3f peak_ms=%.3f cpu_submit_ms=%.3f swap_ms=%.3f",frames,(unsigned)n,p95,p99,cadence.back()/1000.0,(sumInput+sumTick+sumDraw)/div,sumSwap/div);vita::log(msg);
+                cadence.clear();
+            }
             std::snprintf(msg,sizeof(msg),"PACER frames=%u count=%u target=%u work_ms=%.3f sleep_ms=%.3f peak_work_ms=%.3f over_budget=%u",frames,sampled,limitLab?0u:30u,sumWork/div,sumWait/div,peakWork/1000.0,overBudget);
             vita::log(msg);
             vita::reportRenderStages(frames);
@@ -542,11 +565,12 @@ int main(){
             char msg[100];snprintf(msg,sizeof(msg),"HEARTBEAT frames=%u",frames);vita::log(msg);
         }
     }
+    if(measureLog)vita::setLogMeasurement(false);
     if(workers.active){vita::stopStarWorkers();workers.active=false;}
     vita::menuEnd();
     core.reset();
     vita::finish();
     return 0;
     } catch(const std::exception& e) { vita::log(e.what()); vita::flushLog();return 4; }
-      catch(...) { vita::log("B21: unknown C++ exception"); vita::flushLog();return 5; }
+      catch(...) { vita::log("B22: unknown C++ exception"); vita::flushLog();return 5; }
 }
