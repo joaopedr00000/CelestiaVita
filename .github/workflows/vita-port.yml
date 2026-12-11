@@ -79,7 +79,7 @@ jobs:
             vdpm libintl
             vdpm curl
             vdpm libzip
-            vdpm openssl
+            vdpm openssl-1.1.1
             vdpm zstd
             vdpm xz
             vdpm bzip2
