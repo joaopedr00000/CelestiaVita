@@ -236,6 +236,10 @@ if [[ "$lab" == 1 ]]; then
   fi
   grep -q "LAB PASS Moon" "$log"
   grep -Eq '^GRAPHICS_FLAGS .*comet_tails=1' "$log"
+  grep -q '^PRELOAD complete handles=' "$log"
+  grep -q '^CPUPOOL_WAIT ' "$log"
+  grep -q '^TEXTURE_TIMING ' "$log"
+  grep -q '^RENDER_STAGE ' "$log"
   grep -q "^LAB navigation Sol/Earth/ISS " "$log"
   grep -q "^LAB navigation Sol/Neptune/Larissa " "$log"
   if [[ "$(basename "$vpk")" == *0.[456789]-test* || "$(basename "$vpk")" == *0.1[0-9]-test* ]]; then
