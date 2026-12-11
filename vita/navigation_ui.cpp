@@ -498,7 +498,11 @@ bool NavigationUI::selfTest(){
     if(paused()||sim.getPauseState()||sim.getTimeScale()!=1.0||std::abs(sim.getTime()-currentTdb())>2.0/86400.0)return false;
     log("LAB PASS real time synchronization");
     open(Logs);
-    if(logLines.size()<8||logLines[0]!="B22: gravacao confirmada")return false;
+    if(logLines.size()<8||logLines[0]!="B23: gravacao confirmada"){
+        log(("LAB FAIL current session log viewer lines="+std::to_string(logLines.size())+
+             " header="+(logLines.empty()?std::string("(empty)"):logLines[0])).c_str());
+        return false;
+    }
     draw();close();log("LAB PASS current session log viewer");
     return true;
 }
