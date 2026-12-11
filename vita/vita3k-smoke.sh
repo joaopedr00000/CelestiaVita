@@ -118,7 +118,7 @@ if [[ "$(basename "$vpk")" == *0.3-test* || "$(basename "$vpk")" == *0.[456789]-
     echo "FAIL: CPU mode never reached native log"; exit 1
   fi
   grep -q 'CPU LAB PASS all journeys' "$report/cpu-port.log"
-  test "$(grep -c "LAB PASS catalog" "$report/cpu-port.log")" -eq 11
+  test "$(grep -c "LAB PASS catalog" "$report/cpu-port.log")" -eq 12
   grep -q 'LAB PASS time controls' "$report/cpu-port.log"
   grep -q 'LAB PASS Moon' "$report/cpu-port.log"
   if [[ "$(basename "$vpk")" == *0.[456789]-test* || "$(basename "$vpk")" == *0.[12][0-9]-test* ]]; then
@@ -253,7 +253,7 @@ if [[ "$lab" == 1 ]]; then
     sleep 1
   done
   grep -q "LAB PASS all planet journeys" "$log"
-  test "$(grep -c "LAB PASS catalog" "$log")" -eq 11
+  test "$(grep -c "LAB PASS catalog" "$log")" -eq 12
   if [[ "$(basename "$vpk")" == *0.[456789]-test* || "$(basename "$vpk")" == *0.[12][0-9]-test* ]]; then
     test "$(grep -c "^LAB PASS navigation$" "$log")" -eq 22
     grep -Eq "CACHE reclaimed=[1-9][0-9]*" "$log"
@@ -277,6 +277,7 @@ if [[ "$lab" == 1 ]]; then
     ! grep -Eq 'TEXTURE missing_or_invalid textures/lores/(isspanel|isssolar|issrad)\\.jpg' "$log"
   fi
   grep -q "^LAB navigation Sol/Earth/ISS " "$log"
+  grep -q "^LAB navigation Sol/Earth/Hubble " "$log"
   grep -q "^LAB navigation Sol/Neptune/Larissa " "$log"
   if [[ "$(basename "$vpk")" == *0.[456789]-test* || "$(basename "$vpk")" == *0.[12][0-9]-test* ]]; then
     grep -q "LAB PASS packaged stellar catalog count" "$log"
