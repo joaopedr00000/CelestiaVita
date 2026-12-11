@@ -1516,6 +1516,41 @@ Texture* TextureInfo::load'''
 Texture* TextureInfo::load''',1)
     f.write_text(t)
 
+# B22: Hubble variants are produced and validated on the host, never
+# reassembled on Vita. Original/ceiling only when dedicated benchmark is on.
+f=root/'src/celengine/meshmanager.cpp'
+t=f.read_text()
+if 'Vita B22 offline Hubble' not in t:
+    anchor='    string filename(resolvedFilename, 0, uniquifyingSuffixStart);'
+    assert anchor in t
+    t=t.replace(anchor,anchor+'''
+    // Vita B22 offline Hubble
+    const bool hubble=filename.size()>=11&&filename.compare(filename.size()-11,11,"hubble.cmod")==0;
+    if(hubble){
+        const int mode=vita::hubbleModelMode();
+        if(mode==1)filename.replace(filename.size()-11,11,"hubble-original.cmod");
+        if(mode==2)filename.replace(filename.size()-11,11,"hubble-ceiling.cmod");
+        vita::log(mode==1?"HUBBLE_MODEL original":mode==2?"HUBBLE_MODEL ceiling":"HUBBLE_MODEL offline");
+    }
+''',1)
+    anchor='        model->sortMeshes(Model::OpacityComparator());'
+    assert anchor in t
+    # Do not modify the prevalidated binary grouping or original benchmark.
+    t=t.replace(anchor,'        if(!hubble)model->sortMeshes(Model::OpacityComparator());\n        if(hubble){char msg[128];std::snprintf(msg,sizeof(msg),"HUBBLE_GEOMETRY vertices=%u primitives=%u materials=%u",(unsigned)model->getVertexCount(),(unsigned)model->getPrimitiveCount(),(unsigned)model->getMaterialCount());vita::log(msg);}',1)
+    t='#include <cstdio>\nnamespace vita { int hubbleModelMode(); void log(const char*); }\n'+t
+    f.write_text(t)
+
+# B22: upstream RenderContext already caches material identity and blend.
+# Keep material pointer correct for consecutive same-material groups; never
+# replace a repeated valid material with the default material.
+f=root/'src/celengine/mesh.cpp'
+t=f.read_text()
+if 'Vita B22 material identity' not in t:
+    anchor='        if (materialIndex != lastMaterial && materialIndex < materials.size())'
+    assert anchor in t
+    t=t.replace(anchor,'        if (materialIndex < materials.size()) // Vita B22 material identity',1)
+    f.write_text(t)
+
 # B14 engine HUD translation.
 f=root/'src/celutil/util.h'
 t=f.read_text()
