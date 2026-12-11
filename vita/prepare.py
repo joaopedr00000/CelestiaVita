@@ -1095,6 +1095,115 @@ if 'Vita B17 model telemetry' not in t:
     t=t[:start]+section+t[end:]
     f.write_text('#include <cstdio>\nnamespace vita { bool traceRender(); void log(const char*); }\n'+t)
 
+# B18: reject truly behind-camera bounds before partition construction.
+# Legacy Celestia camera coordinates look down negative Z.
+f=root/'src/celengine/render.cpp'
+t=f.read_text()
+if 'Vita B18 depth validation' not in t:
+    anchor='''                *notCulled = *iter;
+                notCulled++;
+#ifdef USE_HDR
+                if (iter->discSizeInPixels'''
+    assert anchor in t
+    t=t.replace(anchor,'''                // Vita B18 depth validation: never discard a sphere that
+                // intersects the forward half-space (farZ < 0).
+                if(!std::isfinite(iter->farZ)||!std::isfinite(iter->nearZ)||iter->farZ>=0.0f)
+                    continue;
+                if(iter->nearZ>=0.0f||iter->nearZ<=iter->farZ)
+                    iter->nearZ=iter->farZ*0.5f;
+'''+anchor,1)
+    anchor='''        vector<Annotation>::iterator annotation = depthSortedAnnotations.begin();'''
+    assert anchor in t
+    t=t.replace(anchor,'''        // Sanitize final clip bounds before constructing both GL projection
+        // and the interval frustum. Preserve interval order and traversal.
+        for(auto& p:depthPartitions){
+            if(!std::isfinite(p.farZ)||p.farZ>=0.0f)p.farZ=-MinNearPlaneDistance;
+            if(!std::isfinite(p.nearZ)||p.nearZ>=0.0f)
+                p.nearZ=-std::min(MinNearPlaneDistance,-p.farZ*0.5f);
+            if(p.nearZ<=p.farZ)p.nearZ=p.farZ*0.5f;
+        }
+'''+anchor,1)
+    # Protect the comet path from an empty light list and degenerate vectors.
+    anchor='    Point3f cometPoints[MaxCometTailPoints];'
+    assert anchor in t
+    t=t.replace(anchor,'''    if(lightSourceList.empty()||!std::isfinite(discSizeInPixels))return;
+'''+anchor,1)
+    anchor='    float fadeDistance = 1.0f / (float) (COMET_TAIL_ATTEN_DIST_SOL * sqrt(irradiance_max));'
+    assert anchor in t
+    t=t.replace(anchor,'''    if(!(irradiance_max>0.0f)||!std::isfinite(irradiance_max))return;
+'''+anchor,1)
+    anchor='    float dustTailRadius = dustTailLength * 0.1f;'
+    assert anchor in t
+    t=t.replace(anchor,'''    if(!(dustTailLength>0.0f)||!std::isfinite(dustTailLength))return;
+'''+anchor,1)
+    # Preserve the existing physical tail length, taper and brightness.
+    # Bound tessellation to half the original maximum, without changing the
+    # existing normalized paraboloid coordinate.
+    t=t.replace('int nTailPoints = (int) (MaxCometTailPoints * lod);',
+                'int nTailPoints = std::max(4, (int) (60 * lod));',1)
+    t=t.replace('int nTailSlices = (int) (CometTailSlices * lod);',
+                'int nTailSlices = std::max(8, (int) (24 * lod));',1)
+    t=t.replace('square((float) i / (float) MaxCometTailPoints)',
+                'square((float) i * lod / (float) nTailPoints)',1)
+    f.write_text(t)
+
+# B18: distinguish actual image decode/file read from GL submission.
+f=root/'src/celengine/texture.cpp'
+t=f.read_text()
+if 'Vita B18 texture timing' not in t:
+    start=t.index('Texture* LoadTextureFromFile(')
+    end=t.index('Texture* LoadHeightMapFromFile(',start)
+    part=t[start:end]
+    anchor='    Image* img = LoadImageFromFile(filename);'
+    assert anchor in part
+    part=part.replace(anchor,'''    // Vita B18 texture timing
+    const auto vitaDecodeStart=sceKernelGetProcessTimeWide();
+'''+anchor+'''
+    const auto vitaDecodeEnd=sceKernelGetProcessTimeWide();''',1)
+    anchor='    Texture* tex = CreateTextureFromImage(*img, addressMode, mipMode);'
+    assert anchor in part
+    part=part.replace(anchor,'''    const auto vitaUploadStart=sceKernelGetProcessTimeWide();
+'''+anchor+'''
+    const auto vitaUploadEnd=sceKernelGetProcessTimeWide();
+    std::snprintf(vitaMsg,sizeof(vitaMsg),"TEXTURE_TIMING file=%s read_decode_us=%llu upload_submit_us=%llu",filename.c_str(),(unsigned long long)(vitaDecodeEnd-vitaDecodeStart),(unsigned long long)(vitaUploadEnd-vitaUploadStart));
+    vita::log(vitaMsg);''',1)
+    t=t[:start]+part+t[end:]
+    f.write_text('#include <psp2/kernel/processmgr.h>\n'+t)
+
+# B18: coarse CPU-side stage timers. Report accumulated wall time, not GPU
+# execution time; nested body stages include their own submission costs.
+f=root/'src/celengine/render.cpp'
+t=f.read_text()
+if 'Vita B18 stage timing' not in t:
+    t='''#include <psp2/kernel/processmgr.h>
+#include <cstdio>
+namespace vita {
+void log(const char*);
+namespace {
+struct StageStats { unsigned count; unsigned long long total,peak; };
+StageStats stageStats[5]={};
+struct StageTimer {
+    unsigned slot; unsigned long long start;
+    explicit StageTimer(unsigned i):slot(i),start(sceKernelGetProcessTimeWide()){}
+    ~StageTimer(){auto dt=sceKernelGetProcessTimeWide()-start;auto& s=stageStats[slot];++s.count;s.total+=dt;if(dt>s.peak)s.peak=dt;}
+};
+}
+void reportRenderStages(unsigned frame){
+    const char* names[]={"stars","body","orbit","dso","comet"};
+    for(unsigned i=0;i<5;++i){
+        auto& s=stageStats[i];
+        if(s.count){char msg[160];std::snprintf(msg,sizeof(msg),"RENDER_STAGE frames=%u stage=%s calls=%u total_us=%llu peak_us=%llu",frame,names[i],s.count,s.total,s.peak);log(msg);}
+        s=StageStats{};
+    }
+}
+}
+'''+t
+    for name,slot in [('renderStars',0),('renderPointStars',0),('renderObject',1),('renderOrbit',2),('renderDeepSkyObjects',3),('renderCometTail',4)]:
+        pattern=r'(void\s+Renderer::'+name+r'\s*\([^)]*\)\s*\{)'
+        t,n=re.subn(pattern,lambda m:m.group(1)+'\n    vita::StageTimer vitaStageTimer('+str(slot)+'); // Vita B18 stage timing\n',t,count=1)
+        if n!=1:raise RuntimeError('Missing stage '+name)
+    f.write_text(t)
+
 # B14 engine HUD translation.
 f=root/'src/celutil/util.h'
 t=f.read_text()
