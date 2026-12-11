@@ -1551,6 +1551,85 @@ if 'Vita B22 material identity' not in t:
     t=t.replace(anchor,'        if (materialIndex < materials.size()) // Vita B22 material identity',1)
     f.write_text(t)
 
+# B22: direct static buffer trial for the validated opaque Hubble only.
+# Use native vitaGL entry points through platform wrappers, not guessed ARB
+# aliases. No mapped-pointer fast path until its layout/lifetime is verified.
+f=root/'src/celengine/mesh.h'
+t=f.read_text()
+if 'vitaStaticBuffers' not in t:
+    t=t.replace('        mutable bool vitaIndicesChecked=false;', '''        mutable bool vitaIndicesChecked=false;
+        mutable bool vitaUseIBO=false,vitaIBOTried=false;
+        mutable GLuint vitaIBO=0;''',1)
+    t=t.replace('    void setName(const std::string&);','    void setName(const std::string&);\n    bool vitaStaticBuffers=false;',1)
+    t=t.replace('    mutable GLuint vbObject;', '    mutable GLuint vbObject;\n    mutable GLuint vitaVBO=0;\n    mutable bool vitaVBOTried=false;',1)
+    f.write_text(t)
+f=root/'src/celengine/mesh.cpp'
+t=f.read_text()
+if 'Vita B22 static VBO' not in t:
+    t='namespace vita { bool uploadModelBuffer(unsigned,unsigned&,const void*,unsigned); void bindModelBuffer(unsigned,unsigned); void deleteModelBuffer(unsigned); }\n'+t
+    anchor='    // TODO: probably should free index list; need to sort out'
+    assert anchor in t
+    t=t.replace(anchor,'    if(vitaIBO)vita::deleteModelBuffer(vitaIBO);\n'+anchor,1)
+    anchor='    if (vbObject != 0)\n    {\n        glx::glDeleteBuffersARB'
+    assert anchor in t
+    t=t.replace(anchor,'    if(vitaVBO)vita::deleteModelBuffer(vitaVBO);\n'+anchor,1)
+    anchor='    if (!vbInitialized && isVBOSupported())'
+    assert anchor in t
+    t=t.replace(anchor,'''    // Vita B22 static VBO: explicit opt-in on Hubble benchmark.
+    if(vitaStaticBuffers&&!vitaVBOTried){
+        vitaVBOTried=true;
+        vita::uploadModelBuffer(GL_ARRAY_BUFFER_ARB,vitaVBO,vertices,nVertices*vertexDesc.stride);
+    }
+    if (!vitaStaticBuffers && !vbInitialized && isVBOSupported())''',1)
+    anchor='    if (vbObject != 0)\n    {\n        glx::glBindBufferARB(GL_ARRAY_BUFFER_ARB, vbObject);\n        rc.setVertexArrays(vertexDesc, NULL);'
+    assert anchor in t
+    t=t.replace(anchor,'''    if(vitaVBO){
+        vita::bindModelBuffer(GL_ARRAY_BUFFER_ARB,vitaVBO);
+        rc.setVertexArrays(vertexDesc,NULL);
+    }
+    else if (vbObject != 0)
+    {
+        glx::glBindBufferARB(GL_ARRAY_BUFFER_ARB, vbObject);
+        rc.setVertexArrays(vertexDesc, NULL);''',1)
+    anchor='        rc.drawGroup(**iter);'
+    assert anchor in t
+    t=t.replace(anchor,'        (*iter)->vitaUseIBO=(vitaVBO!=0);\n'+anchor,1)
+    anchor='    if (vbObject != 0)\n        glx::glBindBufferARB(GL_ARRAY_BUFFER_ARB, 0);'
+    assert anchor in t
+    t=t.replace(anchor,'    if(vitaVBO)vita::bindModelBuffer(GL_ARRAY_BUFFER_ARB,0);\n'+anchor,1)
+    f.write_text(t)
+f=root/'src/celengine/rendcontext.cpp'
+t=f.read_text()
+if 'Vita B22 static IBO' not in t:
+    anchor='                glDrawElements(GLPrimitiveModes[(int) group.prim],group.nIndices,GL_UNSIGNED_SHORT,group.vitaIndices16.data());'
+    # Earlier B19 retains the exact upstream mode expression.
+    match=re.search(r'                glDrawElements\(([^,]+),group.nIndices,GL_UNSIGNED_SHORT,group.vitaIndices16.data\(\)\);',t)
+    assert match
+    t=t.replace(match.group(0),'''                // Vita B22 static IBO
+                if(group.vitaUseIBO&&!group.vitaIBOTried){
+                    group.vitaIBOTried=true;
+                    vita::uploadModelBuffer(GL_ELEMENT_ARRAY_BUFFER_ARB,group.vitaIBO,group.vitaIndices16.data(),group.nIndices*2u);
+                }
+                if(group.vitaUseIBO&&group.vitaIBO){
+                    vita::bindModelBuffer(GL_ELEMENT_ARRAY_BUFFER_ARB,group.vitaIBO);
+                    glDrawElements('''+match.group(1)+''',group.nIndices,GL_UNSIGNED_SHORT,NULL);
+                    vita::bindModelBuffer(GL_ELEMENT_ARRAY_BUFFER_ARB,0);
+                }else glDrawElements('''+match.group(1)+''',group.nIndices,GL_UNSIGNED_SHORT,group.vitaIndices16.data());''',1)
+    t='namespace vita { bool uploadModelBuffer(unsigned,unsigned&,const void*,unsigned); void bindModelBuffer(unsigned,unsigned); }\n'+t
+    f.write_text(t)
+f=root/'src/celengine/meshmanager.cpp'
+t=f.read_text()
+if 'Vita B22 enable static buffer trial' not in t:
+    anchor='        model->determineOpacity();'
+    assert anchor in t
+    t=t.replace(anchor,'''        // Vita B22 enable static buffer trial only for the offline/ceiling mesh.
+        if(hubble&&vita::hubbleModelMode()!=1&&vita::hubbleBufferTrial()){
+            for(unsigned i=0;model->getMesh(i)!=NULL;++i)model->getMesh(i)->vitaStaticBuffers=true;
+        }
+'''+anchor,1)
+    t='namespace vita { bool hubbleBufferTrial(); }\n'+t
+    f.write_text(t)
+
 # B14 engine HUD translation.
 f=root/'src/celutil/util.h'
 t=f.read_text()
