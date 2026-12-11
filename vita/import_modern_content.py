@@ -234,6 +234,37 @@ cfg.write_text(s)
 # catalog definitions. Keep alpha and original color channels; no contrast,
 # saturation, gamma or AI changes. Cap dimensions to 2048 (lores 1024).
 exts={".jpg",".jpeg",".png",".dds"}
+# B19: material maps use literal names, unlike planetary wildcard maps.
+# Capture original assets before tier pruning or format conversion. Include
+# both legacy and modern model references, including binary 3DS/CMOD strings.
+model_refs=set()
+for tree in (root,modern):
+    for model in (tree/"models").rglob("*"):
+        if model.is_file() and model.suffix.lower() in {".3ds",".cmod",".cms"}:
+            for hit in re.findall(rb'[A-Za-z0-9_+.-]{1,96}\.(?:jpe?g|png|dds|bmp|tga)\b',model.read_bytes(),re.I):
+                model_refs.add(hit.decode("ascii"))
+# Explicit missing references seen on physical hardware, not guessed assets.
+model_refs.update(("isscup.jpg","issku.jpg","issp2.jpg","iss_un.jpg","graple.jpg","nasda.jpg","issusaf.jpg","issku2.jpg","iss_dcs.jpg","iss_dc.jpg","issusa.jpg","issred.jpg","issleo.jpg","issins.jpg","metalcon.jpg","issmod.jpg","isscover.jpg","issku1.jpg","issb2.jpg","isszmod.jpg","issb.jpg","isspanel.jpg","issdot.jpg","issb44.jpg","issbs.jpg","issesa.jpg","issrad.jpg","issmb.jpg","issdish.jpg","questcov.jpg","issbso2.jpg","issbso.jpg","isssolar.jpg","isscov2.jpg","issb3.jpg","isshand.jpg","d_ring.jpg"))
+import tempfile
+material_dir=pathlib.Path(tempfile.mkdtemp(prefix="vita-materials-"))
+material_sources={}
+for tree in (root,modern):
+    for folder in (tree/"textures",tree/"models"):
+        for candidate in sorted(folder.rglob("*")):
+            if candidate.is_file() and candidate.suffix.lower() in exts:
+                material_sources[candidate.name.lower()]=candidate
+restored_materials=[]
+missing_materials=[]
+for name in sorted(model_refs):
+    src=material_sources.get(name.lower())
+    if src is None:
+        missing_materials.append(name)
+        continue
+    # Preserve byte-identical original filename and format; do not substitute
+    # another surface or make up missing labels.
+    shutil.copy2(src,material_dir/name)
+    restored_materials.append({"name":name,"source":str(src),"sha256":digest(src)})
+
 chosen={}
 for tier in ["lores","medres","hires"]:
     for src in sorted((modern/"textures"/tier).glob("*")):
@@ -278,6 +309,7 @@ for stem,src in chosen.items():
 compressed_count=0
 for src in sorted((root/"textures/lores").glob("*")):
     if src.suffix.lower() not in {".jpg",".jpeg",".png"}: continue
+    if src.name.lower() in {n.lower() for n in model_refs}: continue
     if src.stem.lower()=="earth" or re.search(r'(?:normal|bump|spec|height)',src.stem,re.I): continue
     with Image.open(src) as im:
         w,h=im.size
@@ -285,10 +317,14 @@ for src in sorted((root/"textures/lores").glob("*")):
         alpha=("A" in im.getbands() or "transparency" in im.info)
     out=src.with_suffix(".dds")
     codec="dxt5" if alpha else "dxt1"
-    subprocess.run(["convert",str(src),"-define","dds:compression="+codec,"-define","dds:mipmaps=0",str(out)],check=True)
+    subprocess.run(["convert",str(src),"-define","dds:compression="+codec,"-define","dds:mipmaps="+str(int(math.log2(max(w,h)))),str(out)],check=True)
     raw=out.read_bytes()
     if raw[:4]!=b"DDS " or raw[84:88]!=codec.upper().encode() or struct.unpack_from("<II",raw,12)!=(h,w):
         raise ValueError("Bad DXT header "+str(out))
+    levels=struct.unpack_from("<I",raw,28)[0]
+    expected_levels=int(math.log2(max(w,h)))+1
+    if levels!=expected_levels:
+        raise ValueError("Incomplete offline mip chain "+str(out)+" "+str(levels))
     original=files.get(str(src.relative_to(root)))
     if original:
         remember(modern/original["source"],out)
@@ -317,6 +353,14 @@ for src in (modern/"textures").iterdir():
 for src in (modern/"models").iterdir():
     if src.is_file() and (src.suffix.lower() in {".3ds",".cmod",".cms",".png"} or src.name.endswith(".license")):
         copy(src,root/"models"/src.name)
+# Restore literal maps after all planetary staging and tier pruning.
+for entry in restored_materials:
+    dest=root/"textures/lores"/entry["name"]
+    shutil.copy2(material_dir/entry["name"],dest)
+    assert digest(dest)==entry["sha256"]
+shutil.rmtree(material_dir)
+(report/"model-materials.json").write_text(json.dumps({"restored":restored_materials,"unresolved":missing_materials},indent=2))
+print("B19 literal material maps restored:",len(restored_materials),"unresolved:",len(missing_materials))
 # Retain modern source attribution and license texts in candidate package.
 credit=root/"content-credits"; credit.mkdir(exist_ok=True)
 for name in ["README","COPYING","LICENSE","LICENSES"]:
@@ -325,7 +369,7 @@ for name in ["README","COPYING","LICENSE","LICENSES"]:
     elif src.is_file(): shutil.copy2(src,credit/name)
 manifest={"content_commit":commit,"binary_stars":count,"source_binary_stars":source_count,"star_profile":profile,"magnitude_limit":8.0 if profile=="compact" else None,"full_stars_on_disk":"data/stars-full.dat","pruned_catalogs":pruned,"star_catalogs":stars,
           "solar_catalogs":solar,"deep_sky_catalogs":deep,"unit_adaptations":dict(conversions),
-          "textures":len(chosen),"dxt_textures":compressed_count,"files":files,
+          "textures":len(chosen),"dxt_textures":compressed_count,"model_materials":{"restored":restored_materials,"unresolved":missing_materials},"files":files,
           "limitations":["compact resident profile; full archive accessible on demand",
                          "legacy parser and renderer may ignore modern fields",
                          "unobserved surfaces may contain reconstructed or illustrative regions",
