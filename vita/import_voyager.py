@@ -54,6 +54,10 @@ for i, mesh in enumerate(meshes):
     rgba=np.asarray(rgba,dtype=float).reshape(-1)
     if np.max(rgba)>1: rgba=rgba/255.0
     rgba=np.clip(rgba,0,1)
+    # glTF OPAQUE means ignore texture and factor alpha. Celestia otherwise
+    # puts RGBA materials into a blended pass with depth writes disabled.
+    alpha_mode=getattr(material,"alphaMode",None) or "OPAQUE"
+    if alpha_mode=="OPAQUE" and len(rgba)>=4: rgba[3]=1.0
     image=getattr(material,"baseColorTexture",None)
     if image is None: image=getattr(material,"image",None)
     uv=getattr(visual,"uv",None)
@@ -63,7 +67,7 @@ for i, mesh in enumerate(meshes):
     if len(rgba)>=4 and rgba[3]<1: mat.append(f"opacity {rgba[3]:.7g}")
     if textured:
         name=f"voyager_{i}.png"
-        image=image.convert("RGBA")
+        image=image.convert("RGB" if alpha_mode=="OPAQUE" else "RGBA")
         image.thumbnail((1024,1024))
         image.save(out/"textures/lores"/name)
         mat.append('texture0 "'+name+'"')
