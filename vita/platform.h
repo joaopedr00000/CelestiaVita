@@ -29,6 +29,8 @@ bool depthMergeEnabled();
 void finish();
 void log(const char*);
 void beginLog();
+void flushLog();
+std::vector<std::string> diagnosticLogRows();
 void diagnosticFrame(unsigned frame);
 void glCheckpoint(const char* phase);
 bool traceRender();
