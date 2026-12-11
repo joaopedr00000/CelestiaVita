@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 trap 'printf "FAIL: smoke test line %s (exit %s)\n" "$LINENO" "$?" >&2' ERR
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 vpk="$(realpath "$1")"
 report="$(realpath -m "$2")"
 mkdir -p "$report"
@@ -11,7 +12,7 @@ export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe SDL_AUDIODRIVER=dummy QT_
 pid=""
 cleanup() {
   if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi
-  find "$work" -type f \( -iname 'Vita3K.log' -o -name port.log -o -name port-prev.log -o -name 'B26-*.log' \) -exec cp {} "$report/" \; || true
+  find "$work" -type f \( -iname 'Vita3K.log' -o -name port.log -o -name port-prev.log -o -name 'B27-*.log' \) -exec cp {} "$report/" \; || true
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -159,7 +160,7 @@ if [[ "$lab" == 1 ]]; then
   test -s "$vitafs/ux0/app/CELV00001/eboot.bin"
   for boot in 1 2; do
     rm -f "$native_dir/port.log"
-    if [[ "$(basename "$vpk")" == *0.26-test* ]]; then
+    if [[ "$(basename "$vpk")" == *0.27-test* ]]; then
       printf "OLD B18 sentinel boot %s\n" "$boot" > "$native_dir/port.log"
     fi
     "$emu" --frontend sdl --backend-renderer Vulkan --installed-path CELV00001 > "$report/normal-boot-$boot-emulator.log" 2>&1 &
@@ -204,12 +205,12 @@ if [[ "$lab" == 1 ]]; then
       ! grep -q 'CPUPOOL serial comparison FAIL' "$native_dir/port.log"
     fi
     import -window root "$report/normal-boot-$boot.png"
-    if [[ "$(basename "$vpk")" == *0.26-test* ]]; then
-      grep -q '^LOG_SESSION build=B26 file=' "$native_dir/port.log"
-      grep -q '^=== Celestia Vita B26 startup ===' "$native_dir/port.log"
+    if [[ "$(basename "$vpk")" == *0.27-test* ]]; then
+      grep -q '^LOG_SESSION build=B27 file=' "$native_dir/port.log"
+      grep -q '^=== Celestia Vita B27 startup ===' "$native_dir/port.log"
       grep -q "^LOG_REVISION ${GITHUB_SHA:-local}$" "$native_dir/port.log"
-      session_path="$(sed -n 's/^LOG_SESSION build=B26 file=ux0:data\/CelestiaVita\/\([^ ]*\) .*/\1/p' "$native_dir/port.log" | head -1)"
-      [[ "$session_path" == B26-*.log && -s "$native_dir/$session_path" ]]
+      session_path="$(sed -n 's/^LOG_SESSION build=B27 file=ux0:data\/CelestiaVita\/\([^ ]*\) .*/\1/p' "$native_dir/port.log" | head -1)"
+      [[ "$session_path" == B27-*.log && -s "$native_dir/$session_path" ]]
       # Do not freeze the emulator halfway through writing the two sinks.
       matched=0
       for attempt in $(seq 1 20); do
@@ -225,7 +226,7 @@ if [[ "$lab" == 1 ]]; then
       if [[ "$boot" == 2 ]]; then
         ! cmp -s "$report/normal-boot-1-session-name.txt" "$report/normal-boot-2-session-name.txt"
       fi
-      echo "PASS: stale log rotated, fresh unique B26 session and matching mirror"
+      echo "PASS: stale log rotated, fresh unique B27 session and matching mirror"
     fi
     cp "$native_dir/port.log" "$report/normal-boot-$boot-port.log"
     kill "$pid" 2>/dev/null || true
@@ -249,6 +250,25 @@ for i in $(seq 1 240); do
 done
 [[ -n "$log" ]] && grep -q 'first frame OK' "$log" || { echo 'FAIL: no native first-frame marker'; tail -n 70 "$report/emulator-stdout.log"; if [[ -n "$log" ]]; then cat "$log"; fi; exit 1; }
 import -window root "$report/first-frame.png"
+if [[ "$lab" == 1 && "$(basename "$vpk")" == *0.27-test* ]]; then
+  # The ARM app holds each exact camera/visibility state until the host
+  # acknowledges a captured, presented frame. The X11 path is independent
+  # of Vita3K's failed internal pixel readback.
+  for phase in red green 1-visible 1-hidden 1-repeat 2-visible 2-hidden 2-repeat; do
+    ready=0
+    for i in $(seq 1 85); do
+      kill -0 "$pid" 2>/dev/null || { cat "$log"; exit 1; }
+      if grep -q 'LAB FAIL' "$log"; then cat "$log"; exit 1; fi
+      if grep -Fxq "LAB VOYAGER SCREEN READY $phase" "$log"; then ready=1; break; fi
+      sleep 1
+    done
+    [[ "$ready" == 1 ]] || { cat "$log"; echo "FAIL: screenshot stage $phase"; exit 1; }
+    sleep 1
+    import -window root "$report/voyager-$phase.png"
+    touch "$native_dir/voyager-$phase.ack"
+  done
+  /usr/bin/python3 "$script_dir/verify_voyager_screens.py" "$report" | tee "$report/voyager-visual-result.txt"
+fi
 if [[ "$lab" == 1 ]]; then
   for i in $(seq 1 420); do
     kill -0 "$pid" 2>/dev/null || { cat "$log"; exit 1; }
@@ -261,9 +281,9 @@ if [[ "$lab" == 1 ]]; then
   test "$(grep -c "LAB PASS expanded object" "$log")" -eq 20
   if [[ "$(basename "$vpk")" == *0.[456789]-test* || "$(basename "$vpk")" == *0.[12][0-9]-test* ]]; then
     expected_journeys=22
-    if [[ "$(basename "$vpk")" == *0.26-test* ]]; then
+    if [[ "$(basename "$vpk")" == *0.27-test* ]]; then
       expected_journeys=24
-      # B26 adds Hubble to the eleven previous targets, two visits each.
+      # B27 adds Hubble to the eleven previous targets, two visits each.
       for target in Mercury Venus Earth Mars Jupiter Saturn Uranus Neptune Pluto Earth/ISS Earth/Hubble Neptune/Larissa; do
         count="$(grep -Fc "LAB navigation Sol/$target distance_km=" "$log" || true)"
         [[ "$count" == 2 ]] || { echo "FAIL: Sol/$target expected two visits, got $count"; cat "$log"; exit 1; }
@@ -282,7 +302,7 @@ if [[ "$lab" == 1 ]]; then
   grep -q '^CPUPOOL_WAIT ' "$log"
   grep -q '^TEXTURE_TIMING ' "$log"
   grep -q '^RENDER_STAGE ' "$log"
-  if [[ "$(basename "$vpk")" == *0.19-test* || "$(basename "$vpk")" == *0.26-test* ]]; then
+  if [[ "$(basename "$vpk")" == *0.19-test* || "$(basename "$vpk")" == *0.27-test* ]]; then
     grep -q '^CPUPOOL_WAKE ' "$log"
     grep -q '^CPUPOOL_ADAPT ' "$log"
     grep -Eq '^MODEL_(GROUP_)?BATCH ' "$log"
@@ -294,7 +314,7 @@ if [[ "$lab" == 1 ]]; then
     grep -q '^MODEL_STATS ' "$log"
     ! grep -q '^MODEL_DRAW ' "$log"
     grep -q '^LAB MENU snapshot ' "$log"
-    if [[ "$(basename "$vpk")" == *0.26-test* ]]; then grep -q '^LAB PASS current session log viewer' "$log"; grep -q '^LAB PASS menu drag no accidental selection' "$log"; grep -q '^LAB PASS Voyager framebuffer readback calibration' "$log"; test "$(grep -c '^LAB PASS Voyager pixels Sol/Voyager' "$log")" -eq 2; fi
+    if [[ "$(basename "$vpk")" == *0.27-test* ]]; then grep -q '^LAB PASS current session log viewer' "$log"; grep -q '^LAB PASS menu drag no accidental selection' "$log"; grep -q '^LAB Voyager screenshot stages complete' "$log"; test "$(grep -c '^LAB Voyager screenshot journey Sol/Voyager' "$log")" -eq 2; test "$(grep -c '^PASS Voyager visible geometry' "$report/voyager-visual-result.txt")" -eq 2; fi
     ! grep -Eq 'TEXTURE missing_or_invalid textures/lores/(isspanel|isssolar|issrad)\\.jpg' "$log"
   fi
   grep -q "^LAB navigation Sol/Earth/ISS " "$log"

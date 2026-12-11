@@ -82,75 +82,80 @@ void configureVoyagerExposure(Simulation& sim){
         vita::log(msg);
     }
 }
-bool voyagerPixelTest(CelestiaCore& core,vita::NavigationUI& ui){
+// Host-side screenshots validate actual presented pixels. Never infer
+// visibility from Vita3K's uncalibrated glReadPixels implementation.
+bool voyagerVisualTest(CelestiaCore& core,vita::NavigationUI& ui){
     auto& sim=*core.getSimulation();
     const double savedTime=sim.getTime();
-    // Use the exact epoch of the physical B24 report for repeatable positions.
-    sim.setTime(2461386.1873);
-    constexpr int side=192;
-    constexpr int width=960,height=544;
-    std::vector<unsigned char> full(width*height*4),visible(side*side*4),hidden(side*side*4);
-    // Validate the readback path independently of the spacecraft geometry.
-    // Swap before sampling FRONT: some VitaGL builds defer scene submission.
-    auto capture=[&](){
-        glFinish();glReadBuffer(GL_FRONT);
-        std::fill(full.begin(),full.end(),0);
-        glReadPixels(0,0,width,height,GL_RGBA,GL_UNSIGNED_BYTE,full.data());
-        const auto error=glGetError();
-        glReadBuffer(GL_BACK);
-        return error==GL_NO_ERROR;
-    };
-    auto calibrate=[&](float r,float g,float b){
-        glDisable(GL_SCISSOR_TEST);
-        glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
-        glClearColor(r,g,b,1.0f);glClear(GL_COLOR_BUFFER_BIT);vita::swap();
-        if(!capture())return false;
-        const size_t i=(272*width+480)*4;
-        char msg[160];std::snprintf(msg,sizeof(msg),"VOYAGER_READBACK expected=%u,%u,%u actual=%u,%u,%u",unsigned(r*255),unsigned(g*255),unsigned(b*255),unsigned(full[i]),unsigned(full[i+1]),unsigned(full[i+2]));vita::log(msg);
-        return std::abs(int(full[i])-int(r*255))<=12&&std::abs(int(full[i+1])-int(g*255))<=12&&std::abs(int(full[i+2])-int(b*255))<=12;
-    };
-    const bool calibrated=calibrate(1,0,0)&&calibrate(0,1,0);
-    glClearColor(0,0,0,1);
-    if(!calibrated){vita::log("LAB FAIL Voyager framebuffer readback calibration");return false;}
-    vita::log("LAB PASS Voyager framebuffer readback calibration");
-    auto sample=[&](std::vector<unsigned char>& pixels){
-        core.draw();vita::swap();
-        if(!capture())return false;
-        for(int y=0;y<side;++y){
-            const size_t offset=((height/2-side/2+y)*width+width/2-side/2)*4;
-            std::copy_n(full.data()+offset,side*4,pixels.data()+y*side*4);
+    auto* renderer=core.getRenderer();
+    const auto labels=renderer->getLabelMode();
+    const auto flags=renderer->getRenderFlags();
+    renderer->setLabelMode(0);
+    renderer->setRenderFlags(flags&~Renderer::ShowMarkers);
+    auto hold=[&](const std::string& phase,float red,float green){
+        const bool calibrate=red>=0;
+        const std::string ack="ux0:data/CelestiaVita/voyager-"+phase+".ack";
+        const auto started=sceKernelGetProcessTimeWide();
+        unsigned frames=0;
+        while(sceKernelGetProcessTimeWide()-started<90000000ULL){
+            core.draw();
+            if(calibrate){
+                const GLenum caps[]={GL_DEPTH_TEST,GL_CULL_FACE,GL_LIGHTING,GL_TEXTURE_2D,GL_BLEND,GL_SCISSOR_TEST};
+                GLboolean previous[6];
+                for(unsigned i=0;i<6;++i){previous[i]=glIsEnabled(caps[i]);glDisable(caps[i]);}
+                glDepthMask(GL_FALSE);
+                glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+                glViewport(0,0,960,544);
+                glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,960,544,0,-1,1);
+                glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();
+                glColor4f(red,green,0,1);
+                glBegin(GL_TRIANGLES);
+                glVertex3f(0,0,0);glVertex3f(960,0,0);glVertex3f(0,544,0);
+                glVertex3f(960,0,0);glVertex3f(960,544,0);glVertex3f(0,544,0);
+                glEnd();
+                glColor4f(1,1,1,1);
+                glMatrixMode(GL_MODELVIEW);glPopMatrix();
+                glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
+                glDepthMask(GL_TRUE);
+                for(unsigned i=0;i<6;++i)if(previous[i])glEnable(caps[i]);else glDisable(caps[i]);
+            }
+            vita::swap();
+            if(++frames==3){
+                vita::log(("LAB VOYAGER SCREEN READY "+phase).c_str());
+                vita::flushLog();
+            }
+            if(frames>=3&&markerExists(ack.c_str()))return true;
+            sceKernelDelayThread(33334);
         }
-        return true;
+        vita::log(("LAB FAIL Voyager screenshot handshake "+phase).c_str());return false;
     };
+    if(!hold("red",1,0)||!hold("green",0,1))return false;
+    sim.setTime(2461386.1873);
+    unsigned number=0;
     for(const char* path:{"Sol/Voyager 1","Sol/Voyager 2"}){
+        ++number;
         if(!ui.labSelect(path,true))return false;
         for(unsigned k=0;k<65;++k)sim.update(0.1);
         auto obj=sim.getSelection();
         if(!obj.body()||!obj.body()->extant(sim.getTime())||obj.body()->getGeometry()==InvalidResource)return false;
         const double distance=astro::microLightYearsToKilometers((sim.getObserver().getPosition()-obj.getPosition(sim.getTime())).length());
         if(!std::isfinite(distance)||std::abs(distance-0.035)>0.0005)return false;
-        // Draw once to warm actual model/textures; compare the SAME camera and
-        // epoch with only the selected body hidden. Labels stay unchanged.
-        core.draw();glFinish();
         const bool prior=obj.body()->isVisible();
-        if(!sample(visible))return false;
+        if(!prior)return false;
+        const std::string id=std::to_string(number);
+        if(!hold(id+"-visible",-1,-1))return false;
         obj.body()->setVisible(false);
-        const bool ok=sample(hidden);
+        const bool hidden=hold(id+"-hidden",-1,-1);
         obj.body()->setVisible(prior);
-        if(!ok)return false;
-        unsigned changed=0,bright=0;
-        for(size_t i=0;i<visible.size();i+=4){
-            const int d=std::abs(int(visible[i])-int(hidden[i]))+std::abs(int(visible[i+1])-int(hidden[i+1]))+std::abs(int(visible[i+2])-int(hidden[i+2]));
-            if(d>24){++changed;if(std::max(visible[i],std::max(visible[i+1],visible[i+2]))>24)++bright;}
-        }
-        char msg[200];std::snprintf(msg,sizeof(msg),"LAB %s Voyager pixels %s changed=%u bright=%u distance_m=%.3f",changed>=128&&bright>=128?"PASS":"FAIL",path,changed,bright,distance*1000);
+        if(!hidden||!hold(id+"-repeat",-1,-1))return false;
+        char msg[160];std::snprintf(msg,sizeof(msg),"LAB Voyager screenshot journey %s distance_m=%.3f",path,distance*1000);
         vita::log(msg);
-        if(changed<128||bright<128)return false;
-        core.draw();vita::swap();
     }
+    renderer->setRenderFlags(flags);renderer->setLabelMode(labels);
     sim.setTime(savedTime);
     sim.setTrackedObject(Selection());
     core.vitaResetClock();
+    vita::log("LAB Voyager screenshot stages complete");
     return true;
 }
 // Use the actual catalog handles: no duplicate GL texture or independent cache.
@@ -216,7 +221,7 @@ bool catalogTest(Simulation& sim){
         if(obj.empty()||!obj.body()){snprintf(msg,sizeof(msg),"LAB FAIL object %s",path);vita::log(msg);return false;}
         snprintf(msg,sizeof(msg),"LAB PASS object %s",path);vita::log(msg);
     }
-    // B26: verify real expanded catalog objects, including historical missions.
+    // B27: verify real expanded catalog objects, including historical missions.
     // Do not force their existence outside the authored timeline.
     const char* added[]={
         "Sol/99942 Apophis","Sol/Earth/Moon/Apollo 10","Sol/Earth/Moon/Apollo 11",
@@ -281,7 +286,7 @@ int simulationWorker(SceSize args,void* argp){
     try{
         task->ok=task->core->initSimulation(task->config,nullptr,task->progress);
     }catch(const std::exception& e){vita::log(e.what());}
-    catch(...){vita::log("B26: simulation worker exception");}
+    catch(...){vita::log("B27: simulation worker exception");}
     task->done.store(true,std::memory_order_release);
     return 0;
 }
@@ -291,22 +296,22 @@ bool loadSimulation(CelestiaCore& core,const std::string& config,Logger& progres
     SimulationLoad* arg=&task;
     SceUID thread=sceKernelCreateThread("CelestiaCatalogLoad",simulationWorker,0x10000100,1024*1024,0,0,nullptr);
     if(thread<0){
-        vita::log("B26: worker unavailable; synchronous loading fallback");
+        vita::log("B27: worker unavailable; synchronous loading fallback");
         return core.initSimulation(&config,nullptr,&progress);
     }
     if(sceKernelStartThread(thread,sizeof(arg),&arg)<0){
         sceKernelDeleteThread(thread);
-        vita::log("B26: worker start failed; synchronous loading fallback");
+        vita::log("B27: worker start failed; synchronous loading fallback");
         return core.initSimulation(&config,nullptr,&progress);
     }
-    vita::log("B26: simulation worker started");
+    vita::log("B27: simulation worker started");
     while(!task.done.load(std::memory_order_acquire)){
         vita::loadingDraw();
         sceKernelDelayThread(16000);
     }
     sceKernelWaitThreadEnd(thread,nullptr,nullptr);
     sceKernelDeleteThread(thread);
-    vita::log("B26: simulation worker joined");
+    vita::log("B27: simulation worker joined");
     return task.ok;
 }
 void key(CelestiaCore& c, uint32_t now,uint32_t old,uint32_t button,int k) {
@@ -320,35 +325,35 @@ void command(CelestiaCore& c,uint32_t pressed,uint32_t button,char k){
 int main(){
     try {
     vita::beginLog();
-    vita::log("=== Celestia Vita B26 startup ===");
+    vita::log("=== Celestia Vita B27 startup ===");
     char heapMsg[100];
-    std::snprintf(heapMsg,sizeof(heapMsg),"B26: configured newlib heap %u MiB",_newlib_heap_size_user/(1024u*1024u));
+    std::snprintf(heapMsg,sizeof(heapMsg),"B27: configured newlib heap %u MiB",_newlib_heap_size_user/(1024u*1024u));
     vita::log(heapMsg);
     SceKernelFreeMemorySizeInfo mem{};
     mem.size=sizeof(mem);
     const int memResult=sceKernelGetFreeMemorySize(&mem);
     if(memResult>=0){
         char info[160];
-        std::snprintf(info,sizeof(info),"B26: free user=%u MiB CDRAM=%u MiB phycont=%u MiB",
+        std::snprintf(info,sizeof(info),"B27: free user=%u MiB CDRAM=%u MiB phycont=%u MiB",
             (unsigned)mem.size_user/(1024u*1024u),
             (unsigned)mem.size_cdram/(1024u*1024u),
             (unsigned)mem.size_phycont/(1024u*1024u));
         vita::log(info);
     }else{
-        vita::log("B26: system free-memory query unavailable");
+        vita::log("B27: system free-memory query unavailable");
     }
     if(chdir("app0:")!=0){vita::log("Cannot enter app0");return 1;}
     const bool cpuLab=markerExists("ux0:data/CelestiaVita/lab.cpu");
     if(!cpuLab&&!vita::start())return 1;
-    vita::log("B26: constructing core");
+    vita::log("B27: constructing core");
     ErrorLog errors; Logger progress;
     std::unique_ptr<CelestiaCore> core(new CelestiaCore());
-    vita::log("B26: core constructed");
+    vita::log("B27: core constructed");
     core->setAlerter(&errors);
     const std::string config("celestia.cfg");
-    vita::log("B26: initSimulation begin");
+    vita::log("B27: initSimulation begin");
     if(!loadSimulation(*core,config,progress,cpuLab)){if(!cpuLab)vita::loadingEnd();vita::log("Simulation init failed");return 2;}
-    vita::log("B26: initSimulation OK");
+    vita::log("B27: initSimulation OK");
     if(cpuLab){
         Simulation& sim=*core->getSimulation();
         sim.setTime(astro::TTtoTDB(astro::TAItoTT(astro::JDUTCtoTAI(2461383.5))));
@@ -371,9 +376,9 @@ int main(){
     }
     vita::loadingEnd();
     core->resize(960,544);
-    vita::log("B26: resize OK, initRenderer begin");
+    vita::log("B27: resize OK, initRenderer begin");
     if(!core->initRenderer()){vita::log("Renderer init failed");return 3;}
-    vita::log("B26: initRenderer OK");
+    vita::log("B27: initRenderer OK");
     configureVoyagerExposure(*core->getSimulation());
     auto* renderer=core->getRenderer();
     renderer->setRenderFlags(renderer->getRenderFlags()|Renderer::ShowAtmospheres|Renderer::ShowGalaxies|Renderer::ShowGlobulars|Renderer::ShowNebulae|Renderer::ShowOpenClusters);
@@ -382,9 +387,9 @@ int main(){
     auto* dso=core->getSimulation()->getUniverse()->getDSOCatalog();
     if(dso){char msg[120];std::snprintf(msg,sizeof(msg),"DSO_CATALOG loaded=%u milky_way=%d",dso->size(),int(dso->find("Milky Way")!=nullptr));vita::log(msg);}
     vita::updateClockZone(*core);
-    vita::log("B26: core start begin");
+    vita::log("B27: core start begin");
     core->start(vita::currentTdb());
-    vita::log("B26: core start OK");
+    vita::log("B27: core start OK");
     // Keep the original comet dust-tail rendering active after startup scripts.
     // Diagnostic masks are opt-in and never change the normal visual profile.
     auto flags=renderer->getRenderFlags()|Renderer::ShowCometTails;
@@ -429,7 +434,7 @@ int main(){
     struct WorkerGuard { bool active; ~WorkerGuard(){if(active)vita::stopStarWorkers();} };
     // Native multicore is always attempted; CPU3 is optional and probed.
     WorkerGuard workers{true};
-    vita::log("B26 scheduler=adaptive exact_star_cache=1 model_batching=1");
+    vita::log("B27 scheduler=adaptive exact_star_cache=1 model_batching=1");
     const bool cpu3Trial=bench&&markerExists("ux0:data/CelestiaVita/bench-no-cpu3.enable");
     if(cpu3Trial)vita::log("BENCH CPU3 disabled; three user cores remain enabled");
     if(!vita::startStarWorkers(!cpu3Trial))vita::log("CPUPOOL unavailable; original serial path");
@@ -541,11 +546,11 @@ int main(){
                 sim.update(0.1);
             }
         }
-        if(first)vita::log("B26: first tick begin");
+        if(first)vita::log("B27: first tick begin");
         const uint64_t tickStart=sceKernelGetProcessTimeWide();
         core->tick();
         const uint64_t drawStart=sceKernelGetProcessTimeWide();
-        if(first)vita::log("B26: first draw begin");
+        if(first)vita::log("B27: first draw begin");
         DeepSkyObject* selectedDSO=core->getSimulation()->getSelection().deepsky();
         const bool dsoChanged=selectedDSO!=lastDrawDSO;
         if(dsoChanged&&selectedDSO)vita::log("DSO_FRAME first draw begin");
@@ -558,12 +563,12 @@ int main(){
         const uint64_t syncStart=sceKernelGetProcessTimeWide();
         if(gpuSync)glFinish();
         const uint64_t swapStart=sceKernelGetProcessTimeWide();
-        if(first)vita::log("B26: first draw OK, swap begin");
+        if(first)vita::log("B27: first draw OK, swap begin");
         vita::swap();
         const uint64_t cacheStart=sceKernelGetProcessTimeWide();
         vita::glCheckpoint("swap_complete");
-        if(first){vita::log("B26: first frame OK");first=false;
-            if(lab){core->draw();if(vita::freezeMenuBackground()){vita::drawFrozenMenuBackground();vita::releaseFrozenMenuBackground();vita::log("LAB MENU snapshot exercised");}else vita::log("LAB MENU snapshot fallback");if(!ui.selfTest()){vita::log("LAB FAIL menu/control self-test");return 9;}vita::swap();if(!voyagerPixelTest(*core,ui)){vita::log("LAB FAIL Voyager framebuffer test");return 9;}}
+        if(first){vita::log("B27: first frame OK");first=false;
+            if(lab){core->draw();if(vita::freezeMenuBackground()){vita::drawFrozenMenuBackground();vita::releaseFrozenMenuBackground();vita::log("LAB MENU snapshot exercised");}else vita::log("LAB MENU snapshot fallback");if(!ui.selfTest()){vita::log("LAB FAIL menu/control self-test");return 9;}vita::swap();if(!voyagerVisualTest(*core,ui)){vita::log("LAB FAIL Voyager screenshot stages");return 9;}}
         }
         ++frames;
         if(lab&&labFinished&&!deepDone&&deepStart){
@@ -676,5 +681,5 @@ int main(){
     vita::finish();
     return 0;
     } catch(const std::exception& e) { vita::log(e.what()); vita::flushLog();return 4; }
-      catch(...) { vita::log("B26: unknown C++ exception"); vita::flushLog();return 5; }
+      catch(...) { vita::log("B27: unknown C++ exception"); vita::flushLog();return 5; }
 }

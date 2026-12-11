@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+"""Check actual host-presented screenshots, not emulated GL readback."""
+from pathlib import Path
+import sys
+import numpy as np
+from PIL import Image
+report=Path(sys.argv[1])
+def load(phase):
+    with Image.open(report/f"voyager-{phase}.png") as im:
+        return np.asarray(im.convert("RGB"),dtype=np.int16)
+red,green=load("red"),load("green")
+assert red.shape==green.shape, "Calibration screenshot dimensions changed"
+mask=(red[:,:,0]>220)&(red[:,:,1]<35)&(red[:,:,2]<35)&(green[:,:,1]>220)&(green[:,:,0]<35)&(green[:,:,2]<35)
+# Identify the calibrated game viewport; ignore emulator window decorations.
+ys,xs=np.where(mask)
+assert len(xs)>100000, "Presented red/green calibration not detected"
+x0,x1,y0,y1=int(xs.min()),int(xs.max()+1),int(ys.min()),int(ys.max()+1)
+w,h=x1-x0,y1-y0
+assert w>=480 and h>=272 and 1.65<w/h<1.87, (x0,y0,w,h)
+assert mask[y0:y1,x0:x1].mean()>.96, "Nonrectangular calibration region"
+print(f"PASS host screenshot calibration viewport={x0},{y0},{w},{h}")
+# Compare the same central viewport region, with identical camera and epoch.
+# Two visible captures must agree and both differ from the hidden control.
+# Reject changing UI, accidental background transitions and single-pixel noise.
+cx,cy=(x0+x1)//2,(y0+y1)//2
+half=max(48,round(96*h/544))
+def crop(phase):
+    a=load(phase)
+    assert a.shape==red.shape
+    return a[cy-half:cy+half,cx-half:cx+half]
+failures=[]
+for i in (1,2):
+    a,b,c=(crop(f"{i}-{phase}") for phase in ("visible","hidden","repeat"))
+    d1=np.abs(a-b).sum(axis=2)
+    d2=np.abs(c-b).sum(axis=2)
+    drift=np.abs(a-c).sum(axis=2)
+    changed=(d1>24)&(d2>24)&(drift<=24)&(a.max(axis=2)>24)&(c.max(axis=2)>24)
+    count=int(changed.sum())
+    threshold=max(64,round(128*(h/544)**2))
+    unstable=int((drift>24).sum())
+    # Require a region of actual coherent geometry instead of scattered noise.
+    adjacent=changed[:-1,:-1]&changed[1:,:-1]&changed[:-1,1:]&changed[1:,1:]
+    coherent=int(adjacent.sum())
+    ok=count>=threshold and coherent>=max(16,threshold//8) and unstable<=max(64,count//4)
+    print(f"{'PASS' if ok else 'FAIL'} Voyager visible geometry {i} changed={count} coherent={coherent} unstable={unstable} threshold={threshold}",flush=True)
+    Image.fromarray((changed*255).astype(np.uint8)).save(report/f"voyager-{i}-difference.png")
+    if not ok: failures.append(i)
+assert not failures, f"No reproducibly visible geometry: {failures}"
