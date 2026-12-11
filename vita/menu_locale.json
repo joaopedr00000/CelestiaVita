@@ -653,12 +653,6 @@
     "Chiudi",
     "Schließen"
   ],
-  "Share (unavailable)": [
-    "Compartir (no disponible)",
-    "Partager (indisponible)",
-    "Condividi (non disponibile)",
-    "Teilen (nicht verfügbar)"
-  ],
   "Home object": [
     "Objeto inicial",
     "Objet initial",
@@ -671,47 +665,17 @@
     "Vai all’oggetto",
     "Zum Objekt"
   ],
-  "Script control (unavailable)": [
-    "Control de scripts (no disponible)",
-    "Scripts (indisponible)",
-    "Script (non disponibile)",
-    "Skripte (nicht verfügbar)"
-  ],
   "Browser": [
     "Explorador",
     "Navigateur",
     "Esplora",
     "Objektbrowser"
   ],
-  "Eclipse finder (unavailable)": [
-    "Buscador de eclipses (no disponible)",
-    "Éclipses (indisponible)",
-    "Eclissi (non disponibile)",
-    "Finsternisse (nicht verfügbar)"
-  ],
   "Installed add-ons": [
     "Complementos instalados",
     "Extensions installées",
     "Componenti installati",
     "Installierte Erweiterungen"
-  ],
-  "Get add-ons (unavailable)": [
-    "Obtener complementos (no disponible)",
-    "Extensions (indisponible)",
-    "Scarica componenti (non disponibile)",
-    "Erweiterungen (nicht verfügbar)"
-  ],
-  "News archive (unavailable)": [
-    "Noticias (no disponible)",
-    "Actualités (indisponible)",
-    "Notizie (non disponibile)",
-    "Nachrichten (nicht verfügbar)"
-  ],
-  "Send feedback (unavailable)": [
-    "Comentarios (no disponible)",
-    "Commentaires (indisponible)",
-    "Commenti (non disponibile)",
-    "Feedback (nicht verfügbar)"
   ],
   "Help": [
     "Ayuda",
@@ -773,12 +737,6 @@
     "Componenti aggiuntivi",
     "Erweiterungen"
   ],
-  "Online info (unavailable)": [
-    "Info en línea (no disponible)",
-    "Info en ligne (indisponible)",
-    "Info online (non disponibile)",
-    "Online-Info (nicht verfügbar)"
-  ],
   "Mark": [
     "Marcar",
     "Marquer",
@@ -814,5 +772,155 @@
     "Rayon :",
     "Raggio:",
     "Radius:"
+  ],
+  "Share": [
+    "Compartir",
+    "Partager",
+    "Condividi",
+    "Teilen"
+  ],
+  "Script control": [
+    "Control de scripts",
+    "Contrôle des scripts",
+    "Controllo script",
+    "Skriptsteuerung"
+  ],
+  "Eclipse finder": [
+    "Buscador de eclipses",
+    "Recherche d’éclipses",
+    "Ricerca eclissi",
+    "Finsternissuche"
+  ],
+  "Get add-ons": [
+    "Obtener complementos",
+    "Obtenir des extensions",
+    "Scarica componenti",
+    "Erweiterungen beziehen"
+  ],
+  "News archive": [
+    "Archivo de noticias",
+    "Archives d’actualités",
+    "Archivio notizie",
+    "Nachrichtenarchiv"
+  ],
+  "Send feedback": [
+    "Enviar comentarios",
+    "Envoyer un commentaire",
+    "Invia feedback",
+    "Feedback senden"
+  ],
+  "Online info": [
+    "Información en línea",
+    "Informations en ligne",
+    "Info online",
+    "Online-Info"
+  ],
+  "Browser launch failed": [
+    "Error al abrir navegador",
+    "Échec du navigateur",
+    "Errore del browser",
+    "Browserstart fehlgeschlagen"
+  ],
+  "View exported to shared-view.txt": [
+    "Vista exportada a shared-view.txt",
+    "Vue exportée dans shared-view.txt",
+    "Vista esportata in shared-view.txt",
+    "Ansicht nach shared-view.txt exportiert"
+  ],
+  "Export failed": [
+    "Error de exportación",
+    "Échec de l’exportation",
+    "Esportazione fallita",
+    "Export fehlgeschlagen"
+  ],
+  "Visit the Solar System first": [
+    "Visita primero el Sistema Solar",
+    "Visitez d’abord le Système solaire",
+    "Visita prima il Sistema solare",
+    "Zuerst das Sonnensystem besuchen"
+  ],
+  "No eclipses found": [
+    "No se encontraron eclipses",
+    "Aucune éclipse trouvée",
+    "Nessuna eclissi trovata",
+    "Keine Finsternisse gefunden"
+  ],
+  "Eclipse results": [
+    "Resultados de eclipses",
+    "Résultats des éclipses",
+    "Risultati eclissi",
+    "Finsternisergebnisse"
+  ],
+  "Stop script": [
+    "Detener script",
+    "Arrêter le script",
+    "Ferma script",
+    "Skript stoppen"
+  ],
+  "Solar eclipses - next year": [
+    "Eclipses solares - próximo año",
+    "Éclipses solaires - année à venir",
+    "Eclissi solari - prossimo anno",
+    "Sonnenfinsternisse - nächstes Jahr"
+  ],
+  "Lunar eclipses - next year": [
+    "Eclipses lunares - próximo año",
+    "Éclipses lunaires - année à venir",
+    "Eclissi lunari - prossimo anno",
+    "Mondfinsternisse - nächstes Jahr"
+  ],
+  "Speed: ": [
+    "Velocidad: ",
+    "Vitesse : ",
+    "Velocità: ",
+    "Geschwindigkeit: "
+  ],
+  "Pause / resume time": [
+    "Pausar / reanudar tiempo",
+    "Pause / reprise du temps",
+    "Pausa / riprendi tempo",
+    "Zeit anhalten / fortsetzen"
+  ],
+  "Accelerate time": [
+    "Acelerar tiempo",
+    "Accélérer le temps",
+    "Accelera tempo",
+    "Zeit beschleunigen"
+  ],
+  "Slow down time": [
+    "Ralentizar tiempo",
+    "Ralentir le temps",
+    "Rallenta tempo",
+    "Zeit verlangsamen"
+  ],
+  "No add-ons found": [
+    "No hay complementos",
+    "Aucune extension trouvée",
+    "Nessun componente trovato",
+    "Keine Erweiterungen gefunden"
+  ],
+  "Switched to object mode": [
+    "Modo de objeto activado",
+    "Mode objet activé",
+    "Modalità oggetto attivata",
+    "Objektmodus aktiviert"
+  ],
+  "Switched to camera mode": [
+    "Modo de cámara activado",
+    "Mode caméra activé",
+    "Modalità fotocamera attivata",
+    "Kameramodus aktiviert"
+  ],
+  "Rotation:": [
+    "Rotación:",
+    "Rotation :",
+    "Rotazione:",
+    "Rotation:"
+  ],
+  "Atmosphere": [
+    "Atmósfera",
+    "Atmosphère",
+    "Atmosfera",
+    "Atmosphäre"
   ]
 }

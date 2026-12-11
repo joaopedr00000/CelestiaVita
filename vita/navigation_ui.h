@@ -16,7 +16,7 @@ public:
     bool selfTest();
     bool labSelect(const char* name,bool follow=false);
 private:
-    enum Page {None,Overlay,Sidebar,Info,Camera,Speed,Subsystem,Pause,Catalog,Objects,Search,Results,Favorites,Settings,Navigation,Controls,Remap,Capture,Restore,Language,Advanced,Logs,About,Exit};
+    enum Page {None,Overlay,Sidebar,Info,Camera,Speed,Subsystem,Scripts,Addons,Eclipses,EclipseResults,Pause,Catalog,Objects,Search,Results,Favorites,Settings,Navigation,Controls,Remap,Capture,Restore,Language,Advanced,Logs,About,Exit};
     CelestiaCore& core;
     Page page=None, catalogBack=Pause, controlsBack=Settings, searchBack=Catalog;
     bool imeActive=false;
@@ -34,6 +34,15 @@ private:
     float menuStartY=0,menuStartX=0,menuCarry=0;
     void keepRowVisible(unsigned count);
     bool objectMode=true;
+    void setObjectMode(bool);
+    void moveView(float,float);
+    void openWeb(const std::string&);
+    void exportView();
+    void findEclipses(bool);
+    std::vector<std::string> scriptFiles, addonFiles, eclipseRows;
+    std::vector<double> eclipseTimes;
+    Page addonBack=Sidebar;
+    bool goAfterSearch=false;
     Page favoritesBack=Pause, settingsBack=Pause;
     bool savedPause=false,quit=false,showFPS=false,invX=false,invY=false;
     float sensitivity=1,zoomSensitivity=1,touchSensitivity=1;

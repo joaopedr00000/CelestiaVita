@@ -20,7 +20,7 @@ jobs:
       - name: Fetch pinned original engine and GL declarations
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgl-dev libglu1-mesa-dev python3-pil python3-trimesh python3-numpy imagemagick fonts-dejavu-core gettext
+          sudo apt-get install -y libgl-dev libglu1-mesa-dev python3-pil python3-cairosvg python3-trimesh python3-numpy imagemagick fonts-dejavu-core gettext
           mkdir -p work/gl-headers
           cp -r /usr/include/GL work/gl-headers/
           git clone --depth 1 --branch 1.6.4 https://github.com/CelestiaProject/Celestia.git work/upstream
@@ -48,6 +48,10 @@ jobs:
         run: python3 vita/optimize_hubble.py work/upstream work/build-report
       - name: Prepare localized loading artwork
         run: /usr/bin/python3 vita/make_loading.py work/upstream
+      - name: Build licensed Lucide icon atlas
+        run: |
+          npm install --prefix work/icons --no-audit --no-fund --ignore-scripts lucide-static@0.468.0
+          /usr/bin/python3 vita/make_icons.py work/upstream work/icons/node_modules/lucide-static
       - name: Generate six-language engine message catalog
         run: python3 vita/make_locale.py work/upstream vita/locale_generated.h
       - name: Validate sphere batch topology on host
