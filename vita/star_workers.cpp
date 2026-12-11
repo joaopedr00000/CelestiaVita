@@ -17,7 +17,7 @@ struct Pool {
     std::atomic<unsigned> next{0},gate{0};
     // Bits 0..2: offered but unclaimed. Bits 3..5: actively using batch data.
     unsigned cooldown[3]={},misses[3]={},offers[3]={},skips[3]={};
-    unsigned serialSmall=0,chunk=1;
+    unsigned serialSmall=0,chunk=1,granularity=256,pressure=0,relaxed=0;
     std::atomic<int> probe{-1};
     Task task=nullptr;
     void* context=nullptr;
@@ -128,6 +128,7 @@ bool startStarWorkers(bool allowFourth){
     char msg[160];std::snprintf(msg,sizeof(msg),"CPUPOOL ready workers=%u CPU3=%s main_affinity_result=0x%x",pool.workers,pool.workers==3?"available":"disabled",unsigned(affinity));log(msg);
     return true;
 }
+unsigned starJobGranularity(){return pool.granularity;}
 bool parallelStarJobs(Task task,void* context,unsigned jobs){
     if(!pool.ready||jobs<pool.workers+1)return false;
     // Small workloads avoid dispatch and synchronization altogether.
@@ -158,6 +159,15 @@ bool parallelStarJobs(Task task,void* context,unsigned jobs){
     const uint64_t batchEnd=sceKernelGetProcessTimeWide();
     const uint64_t waitUs=batchEnd-waitStart;
     pool.waitSum+=waitUs;pool.wallSum+=batchEnd-batchStart;++pool.windowBatches;
+    // Hysteresis prevents a single scheduling spike changing the job layout.
+    // A finer partition limits the amount of work a preempted worker owns.
+    if(waitUs>2000u&&waitUs*3u>batchEnd-batchStart){
+        pool.relaxed=0;
+        if(++pool.pressure>=8){if(pool.granularity>64)pool.granularity/=2;pool.pressure=0;}
+    }else{
+        pool.pressure=0;
+        if(++pool.relaxed>=120){if(pool.granularity<256)pool.granularity*=2;pool.relaxed=0;}
+    }
     if(waitUs>pool.waitPeak)pool.waitPeak=waitUs;
     ++pool.batches;
     for(unsigned i=0;i<=pool.workers;++i){pool.sum[i]+=pool.counts[i];pool.sums[i]+=pool.elapsed[i];if(pool.wakeDelay[i]>pool.wakePeak[i])pool.wakePeak[i]=pool.wakeDelay[i];}
@@ -165,7 +175,7 @@ bool parallelStarJobs(Task task,void* context,unsigned jobs){
         char msg[320];std::snprintf(msg,sizeof(msg),"CPUPOOL batches=%u lanes=%u cores=%u,%u,%u,%u jobs=%u,%u,%u,%u work_us=%llu,%llu,%llu,%llu",pool.batches,pool.workers+1,pool.cpu[0],pool.cpu[1],pool.cpu[2],pool.cpu[3],pool.sum[0],pool.sum[1],pool.sum[2],pool.sum[3],(unsigned long long)pool.sums[0],(unsigned long long)pool.sums[1],(unsigned long long)pool.sums[2],(unsigned long long)pool.sums[3]);log(msg);
         std::snprintf(msg,sizeof(msg),"CPUPOOL_WAIT batches=%u count=%u wait_avg_us=%llu wait_peak_us=%llu wall_avg_us=%llu",pool.batches,pool.windowBatches,(unsigned long long)(pool.waitSum/pool.windowBatches),(unsigned long long)pool.waitPeak,(unsigned long long)(pool.wallSum/pool.windowBatches));log(msg);
         std::snprintf(msg,sizeof(msg),"CPUPOOL_WAKE batches=%u peak_us=%llu,%llu,%llu,%llu",pool.batches,(unsigned long long)pool.wakePeak[0],(unsigned long long)pool.wakePeak[1],(unsigned long long)pool.wakePeak[2],(unsigned long long)pool.wakePeak[3]);log(msg);
-        std::snprintf(msg,sizeof(msg),"CPUPOOL_ADAPT batches=%u offers=%u,%u,%u cancelled=%u,%u,%u cooldown_skips=%u,%u,%u serial_small=%u chunk=%u",pool.batches,pool.offers[0],pool.offers[1],pool.offers[2],pool.misses[0],pool.misses[1],pool.misses[2],pool.skips[0],pool.skips[1],pool.skips[2],pool.serialSmall,pool.chunk);log(msg);
+        std::snprintf(msg,sizeof(msg),"CPUPOOL_ADAPT batches=%u offers=%u,%u,%u cancelled=%u,%u,%u cooldown_skips=%u,%u,%u serial_small=%u chunk=%u grain=%u",pool.batches,pool.offers[0],pool.offers[1],pool.offers[2],pool.misses[0],pool.misses[1],pool.misses[2],pool.skips[0],pool.skips[1],pool.skips[2],pool.serialSmall,pool.chunk,pool.granularity);log(msg);
         for(unsigned i=0;i<3;++i){pool.offers[i]=pool.misses[i]=pool.skips[i]=0;}
         pool.serialSmall=0;
         for(unsigned i=0;i<4;++i)pool.wakePeak[i]=0;
