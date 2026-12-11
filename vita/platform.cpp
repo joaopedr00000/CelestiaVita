@@ -158,6 +158,7 @@ void beginLog(){
     fullTrace=sceIoGetstat("ux0:data/CelestiaVita/trace.enable",&st)>=0;
     char msg[256];std::snprintf(msg,sizeof(msg),"LOG_SESSION build=B20 file=%s rtc=%u nonce=%u",sessionLog.path,stamp,nonce);
     appendLocked(msg);
+    appendLocked("LOG_REVISION " VITA_BUILD_REVISION);
     appendLocked(fullTrace?"DIAG detailed rendering trace enabled":"DIAG sampled render trace enabled");
     flushLocked();
 }
@@ -172,6 +173,7 @@ std::vector<std::string> diagnosticLogRows(){
     result.push_back(path.empty()?"Nenhum arquivo criado":path.substr(0,slash+1));
     if(!path.empty())result.push_back(path.substr(slash+1));
     std::snprintf(msg,sizeof(msg),"Bytes confirmados: %llu",(unsigned long long)best.bytes);result.push_back(msg);
+    result.push_back(std::string("Commit: ")+std::string(VITA_BUILD_REVISION).substr(0,12));
     std::snprintf(msg,sizeof(msg),"Sessao: %s / port.log: %s",sessionLog.verified?"OK":"ERRO",compatLog.verified?"OK":"ERRO");result.push_back(msg);
     std::snprintf(msg,sizeof(msg),"Erros: %u / descartados: %u",logFailures,droppedLines);result.push_back(msg);
     std::snprintf(msg,sizeof(msg),"IO: %08x / %08x / rot: %08x",(unsigned)sessionLog.error,(unsigned)compatLog.error,(unsigned)rotationError);result.push_back(msg);
