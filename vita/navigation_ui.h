@@ -11,6 +11,8 @@ public:
     bool handle(const Input&,const Input&,uint64_t,float);
     void draw();
     bool paused()const{return page!=None;}
+    bool liveOverlay()const{return page==Overlay;}
+    void labOverlayPage(unsigned);
     bool quitting()const{return quit;}
     bool keyboardActive()const{return imeActive;}
     bool selfTest();
@@ -34,6 +36,9 @@ private:
     float menuStartY=0,menuStartX=0,menuCarry=0;
     void keepRowVisible(unsigned count);
     bool objectMode=true;
+    uint64_t inputTime=0,modeToastUntil=0;
+    void pinchView(float);
+    void prepareOrbit();
     void setObjectMode(bool);
     void moveView(float,float);
     void openWeb(const std::string&);

@@ -254,7 +254,7 @@ if [[ "$lab" == 1 && "$(basename "$vpk")" == *0.29-test* ]]; then
   # The ARM app holds each exact camera/visibility state until the host
   # acknowledges a captured, presented frame. The X11 path is independent
   # of Vita3K's failed internal pixel readback.
-  for phase in red green 1-visible 1-hidden 1-repeat 2-visible 2-hidden 2-repeat; do
+  for phase in red green overlay-object overlay-camera overlay-sidebar overlay-info 1-visible 1-hidden 1-repeat 2-visible 2-hidden 2-repeat; do
     ready=0
     for i in $(seq 1 85); do
       kill -0 "$pid" 2>/dev/null || { cat "$log"; exit 1; }
@@ -328,6 +328,8 @@ if [[ "$lab" == 1 ]]; then
   fi
   if [[ "$(basename "$vpk")" == *0.[89]-test* || "$(basename "$vpk")" == *0.[12][0-9]-test* ]]; then
     grep -q "LAB PASS pause menu state" "$log"
+    grep -q "LAB PASS camera/object mode switch" "$log"
+    grep -q "MENU Lucide atlas loaded" "$log"
     grep -q "LAB PASS right stick zoom" "$log"
     grep -q "^STAR_GLOW BuildGaussianGlareTexture RGBA8 no_mips" "$log"
     if [[ "$(basename "$vpk")" == *0.9-test* || "$(basename "$vpk")" == *0.[12][0-9]-test* ]]; then

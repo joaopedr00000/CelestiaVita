@@ -70,7 +70,9 @@ void NavigationUI::setObjectMode(bool value){
     core.setViewChanged();
     log(value?"NAV object mode":"NAV camera mode");
 }
-void NavigationUI::moveView(float dx,float dy){core.mouseMove(dx,dy,objectMode?CelestiaCore::RightButton:CelestiaCore::LeftButton);}
+void NavigationUI::prepareOrbit(){auto& sim=*core.getSimulation();const auto s=sim.getSelection();if(!s.empty()&&sim.getFrame()->getRefObject()!=s)sim.follow();}
+void NavigationUI::moveView(float dx,float dy){if(objectMode)prepareOrbit();core.mouseMove(dx,dy,objectMode?CelestiaCore::RightButton:CelestiaCore::LeftButton);}
+void NavigationUI::pinchView(float amount){if(objectMode&&!core.getSimulation()->getSelection().empty()){prepareOrbit();core.getSimulation()->changeOrbitDistance(amount*zoomSensitivity);core.setViewChanged();}else zoom(amount);}
 void NavigationUI::openWeb(const std::string& url){
     if(url.compare(0,8,"https://")!=0&&url.compare(0,7,"http://")!=0)return;
     close();int rc=sceAppMgrLaunchAppByUri(0xFFFFF,url.c_str());
@@ -279,7 +281,7 @@ std::vector<std::string> NavigationUI::rows()const{
         case Addons:return addonFiles;
         case Eclipses:return {tr("Solar eclipses - next year","Eclipses solares - próximo ano"),tr("Lunar eclipses - next year","Eclipses lunares - próximo ano")};
         case EclipseResults:return eclipseRows;
-        case Speed:return {tr("Stop","Parar"),tr("Increase speed","Aumentar velocidade"),tr("Decrease speed","Diminuir velocidade"),tr("Reverse direction","Inverter direção"),tr("Speed: ","Velocidade: ")+std::to_string(core.getSimulation()->getTargetSpeed())+" km/s"};
+        case Speed:return {tr("Stop","Parar"),tr("Increase speed","Aumentar velocidade"),tr("Decrease speed","Diminuir velocidade"),tr("Reverse direction","Inverter direção"),tr("Speed: ","Velocidade: ")+std::to_string(astro::microLightYearsToKilometers(core.getSimulation()->getTargetSpeed()))+" km/s"};
         case Subsystem:{std::vector<std::string> v;auto s=core.getSimulation()->getSelection();PlanetarySystem* ps=nullptr;if(s.body())ps=s.body()->getSatellites();else if(s.star()){auto system=core.getSimulation()->getUniverse()->getSolarSystem(s.star());if(system)ps=system->getPlanets();} if(ps)for(int i=0;i<ps->getSystemSize();++i){auto b=ps->getBody(i);if(b)v.push_back(b->getName()+" | "+s.getName()+"/"+b->getName());}return v;}
         case Pause:return {tr("Continue","Continuar"),tr("Search celestial objects","Procurar objeto celeste"),tr("Favorites","Favoritos"),tr("Synchronize real time","Sincronizar horário real"),tr("Time speed: normal 1x","Velocidade do tempo: normal 1x"),tr("Clock: ","Relógio: ")+(localClock?tr("Local","Local"):"UTC"),tr("Settings","Configurações"),tr("Button guide","Guia de botões"),tr("Exit","Sair"),tr("Pause / resume time","Pausar / retomar tempo"),tr("Accelerate time","Acelerar tempo"),tr("Slow down time","Desacelerar tempo"),tr("Reverse time","Inverter tempo")};
         case Catalog:return {tr("Search by name","Pesquisar por nome"),tr("Solar System","Planetas do Sistema Solar"),tr("Dwarf planets","Planetas anões"),tr("Moons","Satélites naturais"),tr("Stars","Estrelas"),tr("Exoplanets","Exoplanetas"),tr("Galaxies","Galáxias"),tr("Star clusters","Aglomerados estelares"),tr("Comets and asteroids","Cometas e asteroides"),tr("Spacecraft and probes","Naves e sondas espaciais")};
@@ -460,7 +462,7 @@ void NavigationUI::search(){
 }
 void NavigationUI::activate(){
     switch(page){
-        case Overlay:if(row==0){setObjectMode(!objectMode);close();core.flash(objectMode?tr("Switched to object mode","Alternado para modo de objeto"):tr("Switched to camera mode","Alternado para modo de câmera"));}else if(row==1)open(Info);else if(row==2)beginSearch();else if(row==3)open(Sidebar);else close();break;
+        case Overlay:if(row==0){setObjectMode(!objectMode);modeToastUntil=inputTime+1600000;}else if(row==1)open(Info);else if(row==2)beginSearch();else if(row==3)open(Sidebar);else close();break;
         case Sidebar:switch(row){
             case 0:settingsBack=Sidebar;open(Settings);break;
             case 1:exportView();break;
@@ -488,8 +490,8 @@ void NavigationUI::activate(){
             if(row==12){auto* u=sim.getUniverse();if(u->isMarked(s,1))u->unmarkObject(s,1);else u->markObject(s,MarkerRepresentation(MarkerRepresentation::Diamond,16,Color::White),1);core.getRenderer()->setRenderFlags(core.getRenderer()->getRenderFlags()|Renderer::ShowMarkers);close();break;}
             if(row==10){std::string link=s.body()?s.body()->getInfoURL():std::string();if(link.compare(0,8,"https://")!=0&&link.compare(0,7,"http://")!=0)link="https://en.wikipedia.org/wiki/Special:Search?search="+Url::encodeString(s.getName());openWeb(link);break;}
             close();switch(row){case 0:break;case 1:go();break;case 2:sim.centerSelection();break;case 3:sim.follow();break;case 4:sim.chase();break;case 5:sim.setTrackedObject(s);break;case 6:sim.geosynchronousFollow();break;case 7:sim.phaseLock();break;case 8:surface();break;}break;}
-        case Camera:if(row<2){setObjectMode(row==0);close();core.flash(objectMode?tr("Switched to object mode","Alternado para modo de objeto"):tr("Switched to camera mode","Alternado para modo de câmera"));}else{auto& sim=*core.getSimulation();if(sim.getSelection().empty())break;close();if(row==2)sim.centerSelection();else if(row==3)sim.follow();else sim.setTrackedObject(sim.getSelection());}break;
-        case Speed:if(row<4){auto& sim=*core.getSimulation();float v=sim.getTargetSpeed();if(row==0)sim.setTargetSpeed(0);else if(row==1)sim.setTargetSpeed(v==0?1:v*2);else if(row==2)sim.setTargetSpeed(v*0.5f);else sim.setTargetSpeed(-v);close();}break;
+        case Camera:if(row<2){setObjectMode(row==0);open(Overlay);row=0;modeToastUntil=inputTime+1600000;}else{auto& sim=*core.getSimulation();if(sim.getSelection().empty())break;close();if(row==2)sim.centerSelection();else if(row==3)sim.follow();else sim.setTrackedObject(sim.getSelection());}break;
+        case Speed:if(row<4){auto& sim=*core.getSimulation();float v=sim.getTargetSpeed();if(row==0)sim.setTargetSpeed(0);else if(row==1)sim.setTargetSpeed(v==0?astro::kilometersToMicroLightYears(1.0f):v*2);else if(row==2)sim.setTargetSpeed(v*0.5f);else sim.setTargetSpeed(-v);close();}break;
         case Scripts:if(row==0){close();core.cancelScript();}else if(row-1<scriptFiles.size()){auto f=scriptFiles[row-1];close();core.cancelScript();core.runScript(f);}break;
         case Addons:break;
         case Eclipses:findEclipses(row==1);break;
@@ -524,7 +526,7 @@ void NavigationUI::keepRowVisible(unsigned count){
     menuFirst=std::min(menuFirst,maxFirst);
 }
 bool NavigationUI::handle(const Input& raw,const Input& oldRaw,uint64_t t,float dt){
-    Input n=raw,o=oldRaw;
+    inputTime=t;Input n=raw,o=oldRaw;
     if(imeActive){pollSearch();return true;}
     if(page==Capture){const uint32_t p=raw.buttons&~oldRaw.buttons;if(p&Start){open(Remap);return true;}for(unsigned i=0;i<11;++i)if(p&bindings[i]){std::swap(bindings[i],bindings[remapIndex]);savePrefs();open(Remap);row=remapIndex;return true;}return true;}
     if(page==None){n.buttons=mapped(raw.buttons);o.buttons=mapped(oldRaw.buttons);}
@@ -536,8 +538,15 @@ bool NavigationUI::handle(const Input& raw,const Input& oldRaw,uint64_t t,float 
             if(pressed&Up)row=(row+4)%5;
             if(pressed&Down)row=(row+1)%5;
             if(pressed&Cross){activate();return true;}
-            if(n.fingers==0&&o.fingers==1&&menuTouch&&o.id==menuTouchId&&o.x>=886&&o.x<948&&o.y>=107&&o.y<437&&distance(o.x,o.y,menuStartX,menuStartY)<12){row=std::min(4u,unsigned((o.y-107)/66));menuTouch=false;activate();}
-            else if(n.fingers==1&&o.fingers==0){menuTouch=true;menuTouchId=n.id;menuStartX=n.x;menuStartY=n.y;}else if(n.fingers!=1)menuTouch=false;
+            const float step=std::max(0.0f,std::min(dt,0.1f))*30.0f;
+            const float sx=invX?-1.0f:1.0f,sy=invY?-1.0f:1.0f;
+            if(n.lx||n.ly)moveView(n.lx*9*step*sensitivity*sx,n.ly*9*step*sensitivity*sy);
+            if(n.rx)core.mouseMove(n.rx*9*step*sensitivity*sx,0,CelestiaCore::LeftButton);
+            if(n.ry)zoom(n.ry*0.08f*step*sy);
+            if(n.fingers==1&&o.fingers==0){menuTouch=n.x>=886&&n.x<948&&n.y>=107&&n.y<437;menuTouchId=n.id;menuStartX=n.x;menuStartY=n.y;}
+            else if(n.fingers==0&&o.fingers==1){if(menuTouch&&o.id==menuTouchId&&o.x>=886&&o.x<948&&o.y>=107&&o.y<437&&distance(o.x,o.y,menuStartX,menuStartY)<12){row=std::min(4u,unsigned((o.y-107)/66));menuTouch=false;activate();}else menuTouch=false;}
+            else if(n.fingers==1&&o.fingers==1&&n.id==o.id&&!menuTouch)moveView((n.x-o.x)*touchSensitivity,(n.y-o.y)*touchSensitivity);
+            else if(n.fingers==2){menuTouch=false;if(o.fingers==2){float a=distance(n.x,n.y,n.x2,n.y2),b=distance(o.x,o.y,o.x2,o.y2);if(a>8&&b>8)pinchView(std::log(b/a));}}
             return true;
         }
         if(page==Info){
@@ -620,7 +629,7 @@ bool NavigationUI::handle(const Input& raw,const Input& oldRaw,uint64_t t,float 
         touchPinched=true;
         if(o.fingers==2){
             float a=distance(n.x,n.y,n.x2,n.y2),b=distance(o.x,o.y,o.x2,o.y2);
-            if(a>8&&b>8)zoom(std::log(b/a));
+            if(a>8&&b>8)pinchView(std::log(b/a));
         }
     }else if(n.fingers==1){
         if(o.fingers==0){touchStartX=n.x;touchStartY=n.y;touchMoved=false;touchPinched=false;}
@@ -641,9 +650,11 @@ void NavigationUI::draw(){
     std::vector<std::string> local;const auto& v=page==Objects?objects():(local=rows());
     if(!v.empty()){row=std::min<unsigned>(row,v.size()-1);if(page!=Overlay&&page!=Info)keepRowVisible(v.size());}
     std::string detail;
+    if(page==Overlay&&inputTime<modeToastUntil)detail=objectMode?tr("Switched to object mode","Alternado para modo de objeto"):tr("Switched to camera mode","Alternado para modo de câmera");
     if(page==Info){auto s=core.getSimulation()->getSelection();if(!s.empty()){char b[96];std::snprintf(b,sizeof(b),"%s %.3f km",tr("Radius:","Raio:").c_str(),s.radius());detail=b;if(auto* body=s.body()){const auto* rotation=body->getRotationModel(core.getSimulation()->getTime());if(rotation&&rotation->isPeriodic()){char r[48];std::snprintf(r,sizeof(r)," | %s %.2f h",tr("Rotation:","Rotação:").c_str(),rotation->getPeriod()*24);detail+=r;}if(body->getAtmosphere())detail+=" | "+tr("Atmosphere","Atmosfera");}}}
     menuDraw(title(),v,row,footer(),menuFirst,page==Overlay?1:page==Sidebar?2:page==Info?3:0,objectMode,detail);
 }
+void NavigationUI::labOverlayPage(unsigned which){if(page!=None)close();modeToastUntil=0;if(which==0){setObjectMode(true);open(Overlay);}else if(which==1){setObjectMode(false);open(Overlay);}else if(which==2)open(Sidebar);else if(which==3)open(Info);}
 bool NavigationUI::labSelect(const char* name,bool follow){
     open(Catalog);
     Selection expected=resolve(name);
@@ -666,9 +677,9 @@ bool NavigationUI::selfTest(){
     a.buttons=Cross;handle(a,b,1100000,0.033f);
     if(paused()||core.getSimulation()->getPauseState()!=before)return false;
     log("LAB PASS pause menu state");
-    open(Overlay);row=0;activate();if(paused()||objectMode)return false;
-    open(Overlay);row=0;activate();if(paused()||!objectMode)return false;
-    log("LAB PASS camera/object mode switch");
+    open(Overlay);row=0;activate();if(!paused()||objectMode)return false;
+    row=0;activate();if(!paused()||!objectMode)return false;
+    close();log("LAB PASS camera/object mode switch");
     const float old=core.getSimulation()->getActiveObserver()->getFOV();
     a.buttons=0;a.ry=-1;handle(a,b,1200000,0.033f);
     if(core.getSimulation()->getActiveObserver()->getFOV()>=old)return false;

@@ -19,6 +19,25 @@ w,h=x1-x0,y1-y0
 assert w>=480 and h>=272 and 1.65<w/h<1.87, (x0,y0,w,h)
 assert mask[y0:y1,x0:x1].mean()>.96, "Nonrectangular calibration region"
 print(f"PASS host screenshot calibration viewport={x0},{y0},{w},{h}")
+# Verify the actual toolbar presented on screen, not just loaded atlas bytes.
+def roi(a,x,y,ww,hh):
+    return a[y0+round(y*h/544):y0+round((y+hh)*h/544),x0+round(x*w/960):x0+round((x+ww)*w/960)]
+a,b=load("overlay-object"),load("overlay-camera")
+for mode,im in [("object",a),("camera",b)]:
+    for i in range(5):
+        tile=roi(im,896,120+66*i,42,40)
+        white=(tile.min(axis=2)>170)
+        count=int(white.sum())
+        assert count>=max(10,round(20*(h/544)**2)),f"Missing Lucide icon {mode}/{i}: {count}"
+    print("PASS Lucide five visible toolbar icons",mode)
+aa,bb=roi(a,896,120,42,40),roi(b,896,120,42,40)
+assert int((np.abs(aa-bb).sum(axis=2)>100).sum())>=max(12,round(30*(h/544)**2)), "Object and camera icon do not change"
+print("PASS visible camera/object icon switch")
+side=load("overlay-sidebar")
+for i in range(8):
+    tile=roi(side,565,126+42*i,30,28)
+    assert int((tile.min(axis=2)>145).sum())>=max(6,round(10*(h/544)**2)),f"Missing sidebar icon {i}"
+print("PASS sidebar icons")
 # Compare the same central viewport region, with identical camera and epoch.
 # Two visible captures must agree and both differ from the hidden control.
 # Reject changing UI, accidental background transitions and single-pixel noise.

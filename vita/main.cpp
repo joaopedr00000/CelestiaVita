@@ -119,6 +119,7 @@ bool voyagerVisualTest(CelestiaCore& core,vita::NavigationUI& ui){
                 glDepthMask(GL_TRUE);
                 for(unsigned i=0;i<6;++i)if(previous[i])glEnable(caps[i]);else glDisable(caps[i]);
             }
+            if(phase.compare(0,8,"overlay-")==0)ui.draw();
             vita::swap();
             if(++frames==3){
                 vita::log(("LAB VOYAGER SCREEN READY "+phase).c_str());
@@ -130,6 +131,9 @@ bool voyagerVisualTest(CelestiaCore& core,vita::NavigationUI& ui){
         vita::log(("LAB FAIL Voyager screenshot handshake "+phase).c_str());return false;
     };
     if(!hold("red",1,0)||!hold("green",0,1))return false;
+    const char* overlayPhases[]={"overlay-object","overlay-camera","overlay-sidebar","overlay-info"};
+    for(unsigned i=0;i<4;++i){ui.labOverlayPage(i);if(!hold(overlayPhases[i],-1,-1))return false;}
+    ui.labOverlayPage(4);
     sim.setTime(2461386.1873);
     unsigned number=0;
     for(const char* path:{"Sol/Voyager 1","Sol/Voyager 2"}){
@@ -472,7 +476,8 @@ int main(){
             if(measureLog){vita::setLogMeasurement(false);measureLog=false;benchSamples.clear();benchPreviousFrame=0;benchMisses=0;benchCPU=benchDraw=benchSwap=benchSync=0;}
             previousFrame=0;cadence.clear();
             // No tick or simulation update while the menu is open.
-            if(!menuEntered){core->draw();frozenMenu=vita::freezeMenuBackground();menuEntered=true;}
+            if(ui.liveOverlay()){if(menuEntered){vita::releaseFrozenMenuBackground();menuEntered=frozenMenu=false;}core->draw();}
+            else if(!menuEntered){core->draw();frozenMenu=vita::freezeMenuBackground();menuEntered=true;}
             else if(frozenMenu)vita::drawFrozenMenuBackground();else core->draw();
             ui.draw();
             if(ui.keyboardActive())vita::swapDialog();else vita::swap();
