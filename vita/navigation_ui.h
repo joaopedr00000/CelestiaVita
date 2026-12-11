@@ -16,7 +16,7 @@ public:
     bool selfTest();
     bool labSelect(const char* name,bool follow=false);
 private:
-    enum Page {None,Pause,Catalog,Objects,Search,Results,Favorites,Settings,Navigation,Controls,Remap,Capture,Restore,Language,Advanced,Logs,About,Exit};
+    enum Page {None,Overlay,Sidebar,Info,Camera,Speed,Subsystem,Pause,Catalog,Objects,Search,Results,Favorites,Settings,Navigation,Controls,Remap,Capture,Restore,Language,Advanced,Logs,About,Exit};
     CelestiaCore& core;
     Page page=None, catalogBack=Pause, controlsBack=Settings, searchBack=Catalog;
     bool imeActive=false;
@@ -33,6 +33,8 @@ private:
     bool menuTouch=false,menuDrag=false;
     float menuStartY=0,menuStartX=0,menuCarry=0;
     void keepRowVisible(unsigned count);
+    bool objectMode=true;
+    Page favoritesBack=Pause, settingsBack=Pause;
     bool savedPause=false,quit=false,showFPS=false,invX=false,invY=false;
     float sensitivity=1,zoomSensitivity=1,touchSensitivity=1;
     uint64_t triangleStart=0,tapTime=0;

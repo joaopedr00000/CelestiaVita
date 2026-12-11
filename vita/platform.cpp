@@ -489,18 +489,66 @@ void menuText(float x,float y,const std::string& str,float scale=1.0f,unsigned l
     glEnd();
     glDisable(GL_TEXTURE_2D);
 }
+void rounded(float x,float y,float w,float h,float radius,float r,float g,float b,float a){
+    glDisable(GL_TEXTURE_2D);glColor4f(r,g,b,a);
+    glBegin(GL_TRIANGLE_FAN);glVertex3f(x+w/2,y+h/2,0);
+    const float cx[]={x+w-radius,x+w-radius,x+radius,x+radius},cy[]={y+radius,y+h-radius,y+h-radius,y+radius};
+    for(int corner=0;corner<4;++corner)for(int j=0;j<=8;++j){float angle=(-90.0f+90.0f*corner+90.0f*j/8)*0.01745329252f;glVertex3f(cx[corner]+radius*std::cos(angle),cy[corner]+radius*std::sin(angle),0);}
+    glVertex3f(x+w-radius,y,0);glEnd();
 }
-void menuDraw(const std::string& title,const std::vector<std::string>& rows,unsigned selected,const std::string& footer,unsigned first){
+void stroke(float x,float y,float a,float b){float dx=a-x,dy=b-y,len=std::sqrt(dx*dx+dy*dy);if(len<0.001f)return;float nx=-dy*1.35f/len,ny=dx*1.35f/len;
+    glDisable(GL_TEXTURE_2D);glColor4f(0.96f,0.97f,1,1);glBegin(GL_TRIANGLES);
+    glVertex3f(x+nx,y+ny,0);glVertex3f(x-nx,y-ny,0);glVertex3f(a+nx,b+ny,0);
+    glVertex3f(x-nx,y-ny,0);glVertex3f(a-nx,b-ny,0);glVertex3f(a+nx,b+ny,0);glEnd();}
+void ring(float x,float y,float r){for(int i=0;i<24;++i){float a=i*0.26179939f,b=(i+1)*0.26179939f;stroke(x+r*std::cos(a),y+r*std::sin(a),x+r*std::cos(b),y+r*std::sin(b));}}
+void toolbarIcon(unsigned i,float x,float y,bool object){
+    if(i==0&&object){stroke(x,y-17,x+16,y-8);stroke(x+16,y-8,x+16,y+10);stroke(x+16,y+10,x,y+19);stroke(x,y+19,x-16,y+10);stroke(x-16,y+10,x-16,y-8);stroke(x-16,y-8,x,y-17);stroke(x-16,y-8,x,y+1);stroke(x,y+1,x+16,y-8);stroke(x,y+1,x,y+19);}
+    else if(i==0){stroke(x-18,y-11,x+6,y-11);stroke(x+6,y-11,x+6,y+11);stroke(x+6,y+11,x-18,y+11);stroke(x-18,y+11,x-18,y-11);stroke(x+6,y-5,x+17,y-12);stroke(x+17,y-12,x+17,y+12);stroke(x+17,y+12,x+6,y+5);}
+    else if(i==1){ring(x,y-13,1.5f);stroke(x-5,y-3,x,y-3);stroke(x,y-3,x,y+15);stroke(x-6,y+15,x+6,y+15);}
+    else if(i==2){ring(x-4,y-4,12);stroke(x+5,y+5,x+16,y+16);}
+    else if(i==3){for(int k=-1;k<=1;++k)stroke(x-16,y+k*8,x+16,y+k*8);}
+    else {stroke(x-13,y-13,x+13,y+13);stroke(x+13,y-13,x-13,y+13);}
+}
+}
+void menuDraw(const std::string& title,const std::vector<std::string>& rows,unsigned selected,const std::string& footer,unsigned first,unsigned style,bool objectMode,const std::string& detail){
     if(!menuFont)return;
     glViewport(0,0,960,544);
     glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,960,544,0,-1,1);
     glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();
     glDisable(GL_LIGHTING);glDisable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);glDisable(GL_CULL_FACE);
     glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
-    menuRect(0,0,960,544,0.0f,0.0f,0.015f,0.50f);
-    menuRect(76,28,808,488,0.028f,0.045f,0.074f,0.97f);
-    menuRect(76,28,808,3,0.28f,0.64f,0.86f,1);
-    menuText(100,40,"CELESTIA",0.65f,20,0.68f);
+    if(style==1){
+        rounded(886,107,62,330,31,0.09f,0.10f,0.12f,0.94f);
+        for(unsigned i=0;i<5;++i){float y=140+66*i;if(i==selected)rounded(894,y-25,46,50,23,0.22f,0.23f,0.26f,0.9f);toolbarIcon(i,917,y,objectMode);}
+    }else if(style==3){
+        menuRect(0,0,960,544,0,0,0,0.35f);
+        rounded(120,22,720,506,25,0.105f,0.105f,0.115f,0.99f);
+        rounded(438,30,84,4,2,0.40f,0.40f,0.42f,1);
+        menuText(480-std::min<size_t>(title.size(),42)*7.0f,48,title,1.05f,42);
+        menuRect(142,88,676,1,0.23f,0.23f,0.24f,1);
+        menuText(144,106,detail,0.86f,70,0.72f);
+        for(unsigned i=0;i<rows.size()&&i<13;++i){float x=144+336*(i%2),y=153+49*(i/2);
+            rounded(x+6,y+3,324,40,20,i==selected?0.35f:0.27f,i==selected?0.50f:0.40f,0.96f,i==10?0.45f:1.0f);
+            menuText(x+16,y+7,rows[i],0.82f,35,i==10?0.55f:1.0f);}
+    }else if(style==2){
+        menuRect(0,0,960,544,0,0,0,0.45f);
+        menuRect(550,0,410,544,0.045f,0.045f,0.05f,0.99f);
+        menuText(575,37,"CELESTIA",0.78f,30,0.75f);
+        menuRect(570,108,365,1,0.24f,0.24f,0.24f,1);
+        first=std::min(first,rows.size()>8?unsigned(rows.size()-8):0u);
+        for(unsigned i=first;i<rows.size()&&i<first+8;++i){float y=120+42.0f*(i-first);
+            if(i==selected)rounded(558,y,376,40,8,0.18f,0.18f,0.20f,1);
+            const bool disabled=rows[i].find("(unavailable)")!=std::string::npos||rows[i].find("(indispon")!=std::string::npos;
+            toolbarIcon(i==2?2:i==5?0:i==17?4:3,580,y+20,false);
+            menuText(608,y+4,rows[i],0.77f,31,disabled?0.43f:1);
+            if(i==0||i==4||i==8||i==11||i==14)menuRect(608,y+40,325,1,0.22f,0.22f,0.23f,1);
+        }
+        if(rows.size()>8){float hh=336.0f*8/rows.size();rounded(943,120+(336-hh)*first/(rows.size()-8),5,hh,2.5f,0.55f,0.55f,0.56f,1);}
+        menuText(570,482,"START / O: Back",0.73f,32,0.64f);
+    }else{
+    menuRect(0,0,960,544,0.0f,0.0f,0.0f,0.40f);
+    rounded(76,28,808,488,24,0.105f,0.105f,0.115f,0.99f);
+    rounded(438,37,84,4,2,0.40f,0.40f,0.42f,1);
     menuText(100,65,title,1.20f,44);
     menuRect(100,110,760,1,0.30f,0.43f,0.54f,0.55f);
     const unsigned maxRows=8;
@@ -508,8 +556,7 @@ void menuDraw(const std::string& title,const std::vector<std::string>& rows,unsi
     for(unsigned i=first;i<rows.size()&&i<first+maxRows;++i){
         const float y=120+42.0f*(i-first);
         if(i==selected){
-            menuRect(92,y,744,39,0.11f,0.22f,0.34f,1);
-            menuRect(92,y,3,39,0.36f,0.74f,0.94f,1);
+            rounded(92,y,744,39,18,0.27f,0.40f,0.96f,1);
         }else menuRect(100,y+40,724,1,0.22f,0.31f,0.41f,0.35f);
         const auto split=rows[i].find(" | ");
         if(split!=std::string::npos){
@@ -533,6 +580,7 @@ void menuDraw(const std::string& title,const std::vector<std::string>& rows,unsi
     char count[64];std::snprintf(count,sizeof(count),"%u / %u",rows.empty()?0:selected+1,(unsigned)rows.size());
     menuText(100,478,footer,0.70f,67,0.85f);
     menuText(760,478,count,0.68f,12,0.73f);
+    }
     glDisable(GL_BLEND);glDisable(GL_TEXTURE_2D);glDepthMask(GL_TRUE);glEnable(GL_DEPTH_TEST);
     glColor4f(1,1,1,1);
     glMatrixMode(GL_MODELVIEW);glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);

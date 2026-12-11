@@ -209,7 +209,13 @@ const std::vector<std::string>& NavigationUI::objects()const{
 }
 std::string NavigationUI::title()const{
     switch(page){
-        case Pause:return tr("Paused","Pausado");
+        case Overlay:return "";
+        case Sidebar:return "";
+        case Info:{auto s=core.getSimulation()->getSelection();return s.empty()?tr("No object selected","Nenhum astro selecionado"):s.getName();}
+        case Camera:return tr("Camera control","Controle da câmera");
+        case Speed:return tr("Speed control","Controle de velocidade");
+        case Subsystem:return tr("Subsystem","Subsistema");
+        case Pause:return tr("Time control","Controle do tempo");
         case Catalog:return tr("Celestial objects","Objetos celestes");
         case Objects:return tr("Select an object","Selecione um astro");
         case Search:return tr("Search by name","Procurar por nome");
@@ -231,6 +237,12 @@ std::string NavigationUI::title()const{
 }
 std::vector<std::string> NavigationUI::rows()const{
     switch(page){
+        case Overlay:return {objectMode?tr("Object mode","Modo de objeto"):tr("Camera mode","Modo de câmera"),tr("Information","Informações"),tr("Search","Pesquisar"),tr("Menu","Menu"),tr("Close","Fechar")};
+        case Sidebar:return {tr("Settings","Configurações"),tr("Share (unavailable)","Compartilhar (indisponível)"),tr("Search","Pesquisar"),tr("Home object","Objeto inicial"),tr("Go to object","Ir para objeto"),tr("Camera control","Controle da câmera"),tr("Time control","Controle do tempo"),tr("Script control (unavailable)","Controle do script (indisponível)"),tr("Speed control","Controle de velocidade"),tr("Browser","Navegador"),tr("Favorites","Favoritos"),tr("Eclipse finder (unavailable)","Buscador de eclipses (indisponível)"),tr("Installed add-ons","Complementos instalados"),tr("Get add-ons (unavailable)","Obter complementos (indisponível)"),tr("News archive (unavailable)","Arquivo de notícias (indisponível)"),tr("Send feedback (unavailable)","Enviar comentários (indisponível)"),tr("Help","Ajuda"),tr("Exit","Sair")};
+        case Info:return {tr("Select","Selecionar"),tr("Go to","Ir para"),tr("Center","Centralizar"),tr("Follow","Seguir"),tr("Chase","Perseguir"),tr("Track","Rastrear"),tr("Sync orbit","Sincronizar órbita"),tr("Lock","Fixar"),tr("Land","Pousar"),tr("Add-ons","Complementos"),tr("Online info (unavailable)","Info online (indisponível)"),tr("Subsystem","Subsistema"),tr("Mark","Marcar")};
+        case Camera:return {tr("Object mode","Modo de objeto"),tr("Camera mode","Modo de câmera"),tr("Center","Centralizar"),tr("Follow","Seguir"),tr("Track","Rastrear")};
+        case Speed:return {tr("Stop","Parar"),tr("Increase speed","Aumentar velocidade"),tr("Decrease speed","Diminuir velocidade"),tr("Reverse direction","Inverter direção")};
+        case Subsystem:{std::vector<std::string> v;auto s=core.getSimulation()->getSelection();PlanetarySystem* ps=nullptr;if(s.body())ps=s.body()->getSatellites(); if(ps)for(int i=0;i<ps->getSystemSize();++i){auto b=ps->getBody(i);if(b)v.push_back(b->getName()+" | "+s.getName()+"/"+b->getName());}return v;}
         case Pause:return {tr("Continue","Continuar"),tr("Search celestial objects","Procurar objeto celeste"),tr("Favorites","Favoritos"),tr("Synchronize real time","Sincronizar horário real"),tr("Time speed: normal 1x","Velocidade do tempo: normal 1x"),tr("Clock: ","Relógio: ")+(localClock?tr("Local","Local"):"UTC"),tr("Settings","Configurações"),tr("Button guide","Guia de botões"),tr("Exit","Sair")};
         case Catalog:return {tr("Search by name","Pesquisar por nome"),tr("Solar System","Planetas do Sistema Solar"),tr("Dwarf planets","Planetas anões"),tr("Moons","Satélites naturais"),tr("Stars","Estrelas"),tr("Exoplanets","Exoplanetas"),tr("Galaxies","Galáxias"),tr("Star clusters","Aglomerados estelares"),tr("Comets and asteroids","Cometas e asteroides"),tr("Spacecraft and probes","Naves e sondas espaciais")};
         case Objects:return objects();
@@ -257,20 +269,25 @@ std::vector<std::string> NavigationUI::rows()const{
 std::string NavigationUI::footer()const{return page==Search?tr("Left/Right: character   X: add   Triangle: search","Esq/Dir: caractere   X: adicionar   Triângulo: buscar"):tr("X Select   O Back   L/R Page   Drag to scroll","X Selecionar   O Voltar   L/R Página   Arraste para rolar");}
 void NavigationUI::open(Page p){
     if(page==None){savedPause=core.getSimulation()->getPauseState();core.getSimulation()->setPauseState(true);log("MENU pause entered");}
-    page=p;row=0;menuFirst=0;menuTouch=false;menuDrag=false;menuCarry=0;
+    page=p;row=p==Overlay?4:0;menuFirst=0;menuTouch=false;menuDrag=false;menuCarry=0;
     if(p==Logs){logLines=diagnosticLogRows();row=0;}
 }
 void NavigationUI::close(){menuTouch=false;menuDrag=false;page=None;core.getSimulation()->setPauseState(savedPause);core.vitaResetClock();triangleStart=0;triangleLong=false;touchMoved=true;touchPinched=true;log("MENU resumed");}
 void NavigationUI::back(){
     switch(page){
-        case Pause:close();break;
+        case Overlay:close();break;
+        case Sidebar:case Info:open(Overlay);break;
+        case Camera:case Speed:case Pause:open(Sidebar);break;
+        case Subsystem:open(Info);break;
         case Catalog:if(catalogBack==None)close();else open(catalogBack);break;
         case Objects:open(Catalog);break;
         case Search:open(searchBack);break;
         case Controls:open(controlsBack);break;
         case Capture:case Restore:open(Remap);break;
         case Results:open(searchBack);break;
-        case Favorites:case Settings:case Exit:open(Pause);break;
+        case Favorites:open(favoritesBack);break;
+        case Settings:open(settingsBack);break;
+        case Exit:open(Sidebar);break;
         case Logs:open(Advanced);break;
         default:open(Settings);break;
     }
@@ -401,7 +418,30 @@ void NavigationUI::search(){
 }
 void NavigationUI::activate(){
     switch(page){
-        case Pause:if(row==0)close();else if(row==1){catalogBack=Pause;open(Catalog);}else if(row==2)open(Favorites);else if(row==3)synchronizeClock();else if(row==4){savedPause=false;close();core.getSimulation()->setTimeScale(1.0);}else if(row==5){localClock=!localClock;updateClockZone(core,localClock);}else if(row==6)open(Settings);else if(row==7){controlsBack=Pause;open(Controls);}else open(Exit);break;
+        case Overlay:if(row==0){objectMode=!objectMode;}else if(row==1)open(Info);else if(row==2)beginSearch();else if(row==3)open(Sidebar);else close();break;
+        case Sidebar:switch(row){
+            case 0:settingsBack=Sidebar;open(Settings);break;
+            case 2:beginSearch();break;
+            case 3:choose("Earth");go();break;
+            case 4:beginSearch();break;
+            case 5:open(Camera);break;
+            case 6:open(Pause);break;
+            case 8:open(Speed);break;
+            case 9:case 12:catalogBack=Sidebar;open(Catalog);break;
+            case 10:favoritesBack=Sidebar;open(Favorites);break;
+            case 16:controlsBack=Sidebar;open(Controls);break;
+            case 17:open(Exit);break;
+            default:break;
+        }break;
+        case Info:{auto& sim=*core.getSimulation();auto s=sim.getSelection();if(s.empty())break;
+            if(row==9){catalogBack=Info;open(Catalog);break;}
+            if(row==11){if(s.star()){catalogBack=Info;open(Catalog);}else open(Subsystem);break;}
+            if(row==12){saveFavorite();break;}if(row==10)break;
+            close();switch(row){case 0:break;case 1:go();break;case 2:sim.centerSelection();break;case 3:sim.follow();break;case 4:sim.chase();break;case 5:sim.setTrackedObject(s);break;case 6:sim.geosynchronousFollow();break;case 7:sim.phaseLock();break;case 8:surface();break;}break;}
+        case Camera:if(row<2){objectMode=row==0;open(Overlay);}else{auto& sim=*core.getSimulation();if(sim.getSelection().empty())break;close();if(row==2)sim.centerSelection();else if(row==3)sim.follow();else sim.setTrackedObject(sim.getSelection());}break;
+        case Speed:close();if(row==0)core.getSimulation()->setTargetSpeed(0);else if(row==1)core.charEntered('a');else if(row==2)core.charEntered('z');else core.charEntered('q');break;
+        case Subsystem:{auto v=rows();if(row<v.size())choose(v[row]);break;}
+        case Pause:if(row==0)close();else if(row==1){catalogBack=Pause;open(Catalog);}else if(row==2){favoritesBack=Pause;open(Favorites);}else if(row==3)synchronizeClock();else if(row==4){savedPause=false;close();core.getSimulation()->setTimeScale(1.0);}else if(row==5){localClock=!localClock;updateClockZone(core,localClock);}else if(row==6){settingsBack=Pause;open(Settings);}else if(row==7){controlsBack=Pause;open(Controls);}else open(Exit);break;
         case Catalog:if(row==0){beginSearch();}else{category=row-1;objectIndex=0;if(category==3)starPage=0;open(Objects);}break;
         case Objects:{const auto& v=objects();if(row<v.size()){if(row==0){beginSearch();}else if(category==3&&v[row]==tr("< Previous page","< Página anterior")){--starPage;row=0;menuFirst=0;}else if(category==3&&v[row]==tr("> Next page","> Próxima página")){++starPage;row=0;menuFirst=0;}else{objectIndex=row;choose(v[row]);}}break;}
         case Search:if(row<=2){if(query.size()<48)query+=alphabet[letter];}else if(row==3){if(!query.empty())query.pop_back();}else search();break;
@@ -438,6 +478,25 @@ bool NavigationUI::handle(const Input& raw,const Input& oldRaw,uint64_t t,float 
     if(page!=None){
         if(pressed&Start){close();return true;}
         if(pressed&Circle){back();return true;}
+        if(page==Overlay){
+            if(pressed&Up)row=(row+4)%5;
+            if(pressed&Down)row=(row+1)%5;
+            if(pressed&Cross){activate();return true;}
+            if(n.fingers==0&&o.fingers==1&&menuTouch&&o.id==menuTouchId&&o.x>=886&&o.x<948&&o.y>=107&&o.y<437&&distance(o.x,o.y,menuStartX,menuStartY)<12){row=std::min(4u,unsigned((o.y-107)/66));menuTouch=false;activate();}
+            else if(n.fingers==1&&o.fingers==0){menuTouch=true;menuTouchId=n.id;menuStartX=n.x;menuStartY=n.y;}else if(n.fingers!=1)menuTouch=false;
+            return true;
+        }
+        if(page==Info){
+            if(pressed&Left&&row%2) --row;
+            if(pressed&Right&&row%2==0&&row<12)++row;
+            if(pressed&Up&&row>=2)row-=2;
+            if(pressed&Down&&row+2<13)row+=2;
+            if(pressed&Cross){activate();return true;}
+            if(n.fingers==1&&o.fingers==0){menuTouch=true;menuTouchId=n.id;menuStartX=n.x;menuStartY=n.y;}
+            else if(n.fingers==0&&o.fingers==1&&menuTouch&&o.id==menuTouchId){menuTouch=false;if(distance(o.x,o.y,menuStartX,menuStartY)<12&&o.x>=144&&o.x<816&&o.y>=153&&o.y<496){unsigned i=unsigned((o.y-153)/49)*2+(o.x>=480);if(i<13){row=i;activate();}}}
+            else if(n.fingers>1)menuTouch=false;
+            return true;
+        }
         std::vector<std::string> local;const auto& v=page==Objects?objects():(local=rows());
         if(!v.empty()){
             if(pressed&Up)row=(row+v.size()-1)%v.size();
@@ -454,13 +513,14 @@ bool NavigationUI::handle(const Input& raw,const Input& oldRaw,uint64_t t,float 
         }
         if(pressed&Cross){menuTouch=false;activate();return true;}
         const unsigned maxFirst=v.size()>8?unsigned(v.size()-8):0;
-        if(n.fingers==1&&o.fingers==0&&n.x>=92&&n.x<=868&&n.y>=120&&n.y<456){
+        const float hitLeft=page==Sidebar?550.0f:92.0f, hitRight=page==Sidebar?960.0f:868.0f, scrollX=page==Sidebar?938.0f:844.0f;
+        if(n.fingers==1&&o.fingers==0&&n.x>=hitLeft&&n.x<=hitRight&&n.y>=120&&n.y<456){
             menuTouch=true;menuDrag=false;menuTouchId=n.id;menuStartX=n.x;menuStartY=n.y;menuCarry=0;
-            if(n.x>=844&&maxFirst){menuDrag=true;menuFirst=unsigned(std::round(std::max(0.0f,std::min(1.0f,(n.y-120)/336.0f))*maxFirst));row=menuFirst;}
+            if(n.x>=scrollX&&maxFirst){menuDrag=true;menuFirst=unsigned(std::round(std::max(0.0f,std::min(1.0f,(n.y-120)/336.0f))*maxFirst));row=menuFirst;}
         }else if(menuTouch&&n.fingers==1&&o.fingers==1&&n.id==menuTouchId&&o.id==menuTouchId){
             if(distance(n.x,n.y,menuStartX,menuStartY)>9)menuDrag=true;
             if(menuDrag&&maxFirst){
-                if(menuStartX>=844)menuFirst=unsigned(std::round(std::max(0.0f,std::min(1.0f,(n.y-120)/336.0f))*maxFirst));
+                if(menuStartX>=scrollX)menuFirst=unsigned(std::round(std::max(0.0f,std::min(1.0f,(n.y-120)/336.0f))*maxFirst));
                 else{
                     menuCarry+=o.y-n.y;
                     const int delta=int(menuCarry/30.0f);
@@ -469,13 +529,13 @@ bool NavigationUI::handle(const Input& raw,const Input& oldRaw,uint64_t t,float 
                 if(row<menuFirst||row>=menuFirst+8)row=menuFirst;
             }
         }else if(menuTouch&&n.fingers==0){
-            const bool tap=!menuDrag&&o.fingers==1&&o.id==menuTouchId&&o.x>=92&&o.x<844&&o.y>=120&&o.y<456;
+            const bool tap=!menuDrag&&o.fingers==1&&o.id==menuTouchId&&o.x>=hitLeft&&o.x<scrollX&&o.y>=120&&o.y<456;
             menuTouch=false;menuDrag=false;
             if(tap){const unsigned choice=menuFirst+unsigned((o.y-120)/42);if(choice<v.size()){row=choice;activate();}}
         }else if(n.fingers>1){menuTouch=false;menuDrag=false;}
         return true;
     }
-    if(pressed&Start){open(Pause);return true;}
+    if(pressed&Start){open(Overlay);return true;}
     auto& sim=*core.getSimulation();
     if(pressed&Select)selectChord=false;
     if((n.buttons&Select)&&(n.buttons&Down)&&!selectChord){selectChord=true;sim.setPauseState(!sim.getPauseState());}
@@ -512,7 +572,7 @@ bool NavigationUI::handle(const Input& raw,const Input& oldRaw,uint64_t t,float 
         if(o.fingers==0){touchStartX=n.x;touchStartY=n.y;touchMoved=false;touchPinched=false;}
         else if(o.fingers==1&&n.id==o.id){
             if(distance(n.x,n.y,touchStartX,touchStartY)>6)touchMoved=true;
-            if(touchMoved&&!touchPinched)core.mouseMove((n.x-o.x)*touchSensitivity,(n.y-o.y)*touchSensitivity,CelestiaCore::LeftButton);
+            if(touchMoved&&!touchPinched)core.mouseMove((n.x-o.x)*touchSensitivity,(n.y-o.y)*touchSensitivity,objectMode?CelestiaCore::RightButton:CelestiaCore::LeftButton);
         }else touchPinched=true;
     }else if(o.fingers==1&&!touchMoved&&!touchPinched){
         const bool dbl=tapTime&&t-tapTime<350000&&distance(o.x,o.y,tapX,tapY)<28;
@@ -525,8 +585,10 @@ bool NavigationUI::handle(const Input& raw,const Input& oldRaw,uint64_t t,float 
 void NavigationUI::draw(){
     if(page==None)return;
     std::vector<std::string> local;const auto& v=page==Objects?objects():(local=rows());
-    if(!v.empty()){row=std::min<unsigned>(row,v.size()-1);keepRowVisible(v.size());}
-    menuDraw(title(),v,row,footer(),menuFirst);
+    if(!v.empty()){row=std::min<unsigned>(row,v.size()-1);if(page!=Overlay&&page!=Info)keepRowVisible(v.size());}
+    std::string detail;
+    if(page==Info){auto s=core.getSimulation()->getSelection();if(!s.empty()){char b[96];std::snprintf(b,sizeof(b),"%s %.3f km",tr("Radius:","Raio:").c_str(),s.radius());detail=b;}}
+    menuDraw(title(),v,row,footer(),menuFirst,page==Overlay?1:page==Sidebar?2:page==Info?3:0,objectMode,detail);
 }
 bool NavigationUI::labSelect(const char* name,bool follow){
     open(Catalog);
@@ -545,6 +607,7 @@ bool NavigationUI::selfTest(){
     Input a{},b{};a.buttons=Start;
     handle(a,b,1000000,0.033f);
     if(!paused()||!core.getSimulation()->getPauseState()||core.getSimulation()->getTime()!=t)return false;
+    if(page!=Overlay||row!=4)return false;
     draw();
     a.buttons=Cross;handle(a,b,1100000,0.033f);
     if(paused()||core.getSimulation()->getPauseState()!=before)return false;

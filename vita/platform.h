@@ -19,7 +19,7 @@ void swap();
 void swapDialog();
 unsigned systemLanguage();
 bool menuInit();
-void menuDraw(const std::string&,const std::vector<std::string>&,unsigned,const std::string&,unsigned first);
+void menuDraw(const std::string&,const std::vector<std::string>&,unsigned,const std::string&,unsigned first, unsigned style=0, bool objectMode=true, const std::string& detail="");
 void menuEnd();
 bool freezeMenuBackground();
 void drawFrozenMenuBackground();

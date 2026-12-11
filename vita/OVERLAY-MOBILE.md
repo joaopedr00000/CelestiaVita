@@ -1,0 +1,3 @@
+# Mobile-style START overlay (experimental)
+
+START freezes simulation and opens five right-hand icons: object/camera mode, information, search, menu, close. Touch or D-pad + Cross; START dismisses all panels. Circle goes back. The dark sidebar and information panel use the original 960x544 renderer and existing font. No new dependencies or textures. Existing native IME and catalog remain in use. Offline-only actions not yet implemented (share, scripts, eclipse finder, downloads, news, feedback, online info) are labeled unavailable. Object photos are not bundled; subsystem currently lists satellites of selected bodies, and stars open the catalog. Actual Vita validation pending.
