@@ -54,6 +54,9 @@ private:
     Page onlineBack=OnlineHub;
     AddonManager::Job lastOnline=AddonManager::Idle;
     unsigned guideIndex=0;
+    bool autoUpdates=false,autoUpdateAttempted=false,autoUpdateJob=false;
+    uint64_t updateBootTime=0;
+    void toggleAutoUpdates();
     void showOnline(AddonManager::Job,const std::string& id="",Page back=OnlineHub);
     void showGuideStep(unsigned);
     void startAddonJob(AddonManager::Job,const std::string& id="");

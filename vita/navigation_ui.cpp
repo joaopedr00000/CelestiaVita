@@ -45,7 +45,7 @@ bool exists(const char* p){FILE* f=std::fopen(p,"rb");if(!f)return false;std::fc
 void toggle(const char* p){if(exists(p))unlink(p);else{FILE* f=std::fopen(p,"wb");if(f)std::fclose(f);}}
 float distance(float x,float y,float a,float b){return std::hypot(x-a,y-b);}
 }
-NavigationUI::NavigationUI(CelestiaCore& c):core(c),lang(systemLanguage()){readPrefs();readFavorites();setLocaleLanguage(lang); }
+NavigationUI::NavigationUI(CelestiaCore& c):core(c),lang(systemLanguage()){readPrefs();readFavorites();setLocaleLanguage(lang);std::ifstream f("ux0:data/CelestiaVita/auto-update.enable");autoUpdates=f.good(); }
 std::string NavigationUI::tr(const char* en,const char* pt)const{return lang==1?pt:localText(en,lang); }
 void NavigationUI::readPrefs(){
     std::ifstream f(prefPath);unsigned l=lang;
@@ -89,8 +89,14 @@ void NavigationUI::findEclipses(bool lunar){
     for(const auto& e:events){if(e.date&&e.body&&e.startTime>0&&eclipseRows.size()<128){astro::Date date=astro::TDBtoUTC(e.startTime);char b[96];std::snprintf(b,sizeof(b),"%04d-%02d-%02d %02d:%02d UTC",date.year,date.month,date.day,date.hour,date.minute);eclipseRows.push_back(std::string(b)+" | "+e.planete+" / "+e.sattelite);eclipseTimes.push_back((e.startTime+e.endTime)*0.5);}delete e.date;}
     if(eclipseRows.empty())eclipseRows.push_back(tr("No eclipses found","Nenhum eclipse encontrado"));open(EclipseResults);
 }
+void NavigationUI::toggleAutoUpdates(){
+    const char* path="ux0:data/CelestiaVita/auto-update.enable";
+    if(autoUpdates){unlink(path);autoUpdates=false;if(autoUpdateJob)addon.cancel();}
+    else{std::ofstream f(path);f<<"enabled\n";f.flush();autoUpdates=f.good();autoUpdateAttempted=false;}
+}
 void NavigationUI::showOnline(AddonManager::Job job,const std::string& id,Page back){onlineBack=back;lastOnline=job;startAddonJob(job,id);}
 void NavigationUI::startAddonJob(AddonManager::Job job,const std::string& id){
+    if(autoUpdateJob){addon.cancel();addonStatus=tr("Automatic update cancelling","Cancelando atualização automática");return;}
     if(job<AddonManager::Wiki)lastOnline=AddonManager::Idle;
     static const char* languages[]={"en","pt_BR","es","fr","it","de"};
     addonStatus.clear();if(addon.start(job,id,languages[std::min(lang,5u)]))open(AddonTransfer);else{addonStatus=addon.error();open(AddonStore);}
@@ -305,7 +311,7 @@ std::vector<std::string> NavigationUI::rows()const{
         case AddonDetail:{const auto& e=addon.item();return {addon.installed(e.id)?tr("Already installed","Já instalado"):tr("Download and install","Baixar e instalar"),e.name,e.description,e.id,tr("Vita compatibility not guaranteed","Compatibilidade com Vita não garantida")};}
         case AddonTransfer:{unsigned b=addon.received(),t=addon.total();char msg[96];std::snprintf(msg,sizeof(msg),"%.2f / %.2f MiB",b/1048576.0,t/1048576.0);return {tr("Cancel","Cancelar"),tr("Working...","Processando..."),msg};}
         case AddonRestart:return {tr("Yes","Sim"),tr("Later","Depois")};
-        case OnlineHub:return {tr("Get add-ons","Obter complementos"),tr("NASA astronomy news","Notícias astronômicas NASA"),tr("Exoplanet archive","Catálogo de exoplanetas"),tr("Asteroid archive","Catálogo de asteroides"),tr("Comet archive","Catálogo de cometas"),tr("Refresh Voyager trajectories","Atualizar trajetórias Voyager"),tr("Guided tours","Visitas guiadas"),tr("Check app updates","Verificar atualizações"),tr("Online info","Info online")};
+        case OnlineHub:return {tr("Get add-ons","Obter complementos"),tr("NASA astronomy news","Notícias astronômicas NASA"),tr("Exoplanet archive","Catálogo de exoplanetas"),tr("Asteroid archive","Catálogo de asteroides"),tr("Comet archive","Catálogo de cometas"),tr("Refresh Voyager trajectories","Atualizar trajetórias Voyager"),tr("Guided tours","Visitas guiadas"),tr("Check app updates","Verificar atualizações"),tr("Online info","Info online"),std::string(tr("Automatic update download","Download automático de atualizações"))+": "+(autoUpdates?tr("On","Ativado"):tr("Off","Desativado"))};
         case OnlineContent:{std::vector<std::string> v;if(lastOnline==AddonManager::UpdateCheck&&addon.updateReady())v.push_back(tr("Download verified update","Baixar atualização verificada"));if((lastOnline==AddonManager::Asteroids||lastOnline==AddonManager::Comets)&&!addon.smallBodyEntries().empty())v.push_back(tr("Import compatible objects","Importar astros compatíveis"));if(!addonStatus.empty())v.push_back(addonStatus);if(addon.cached())v.push_back(tr("Offline cached copy","Cópia salva offline"));const auto& r=addon.onlineRows();v.insert(v.end(),r.begin(),r.end());return v;}
         case Guides:return {tr("Solar System tour","Passeio pelo Sistema Solar"),tr("Moons of Jupiter","Luas de Júpiter"),tr("Voyager missions","Missões Voyager"),tr("Deep sky tour","Passeio pelo céu profundo")};
         case GuideSteps:{static const char* const tours[][9]={{"Sol/Mercury","Sol/Venus","Sol/Earth","Sol/Mars","Sol/Jupiter","Sol/Saturn","Sol/Uranus","Sol/Neptune",nullptr},{"Sol/Jupiter","Sol/Jupiter/Io","Sol/Jupiter/Europa","Sol/Jupiter/Ganymede","Sol/Jupiter/Callisto",nullptr},{"Sol/Voyager 1","Sol/Voyager 2",nullptr},{"M31","M42","M45","M51",nullptr}};std::vector<std::string> v;for(const auto* name:tours[std::min(guideIndex,3u)]){if(!name)break;v.push_back(name);}return v;}
@@ -534,7 +540,7 @@ void NavigationUI::activate(){
         case Speed:if(row<4){auto& sim=*core.getSimulation();float v=sim.getTargetSpeed();if(row==0)sim.setTargetSpeed(0);else if(row==1)sim.setTargetSpeed(v==0?astro::kilometersToMicroLightYears(1.0f):v*2);else if(row==2)sim.setTargetSpeed(v*0.5f);else sim.setTargetSpeed(-v);close();}break;
         case Scripts:if(row==0){close();core.cancelScript();}else if(row-1<scriptFiles.size()){auto f=scriptFiles[row-1];close();core.cancelScript();core.runScript(f);}break;
         case Addons:break;
-        case OnlineHub:switch(row){case 0:open(AddonStore);if(addon.entries().empty())startAddonJob(AddonManager::Catalog);break;case 1:showOnline(AddonManager::News);break;case 2:showOnline(AddonManager::Exoplanets);break;case 3:showOnline(AddonManager::Asteroids);break;case 4:showOnline(AddonManager::Comets);break;case 5:showOnline(AddonManager::Trajectories);break;case 6:open(Guides);break;case 7:showOnline(AddonManager::UpdateCheck);break;case 8:{auto s=core.getSimulation()->getSelection();if(!s.empty())showOnline(AddonManager::Wiki,s.getName());}break;}break;
+        case OnlineHub:switch(row){case 0:open(AddonStore);if(addon.entries().empty())startAddonJob(AddonManager::Catalog);break;case 1:showOnline(AddonManager::News);break;case 2:showOnline(AddonManager::Exoplanets);break;case 3:showOnline(AddonManager::Asteroids);break;case 4:showOnline(AddonManager::Comets);break;case 5:showOnline(AddonManager::Trajectories);break;case 6:open(Guides);break;case 7:showOnline(AddonManager::UpdateCheck);break;case 8:{auto s=core.getSimulation()->getSelection();if(!s.empty())showOnline(AddonManager::Wiki,s.getName());}break;case 9:toggleAutoUpdates();break;}break;
         case OnlineContent:if(row==0&&lastOnline==AddonManager::UpdateCheck&&addon.updateReady())showOnline(AddonManager::UpdateDownload);else if(row==0&&(lastOnline==AddonManager::Asteroids||lastOnline==AddonManager::Comets)&&!addon.smallBodyEntries().empty()){
             std::vector<std::string> allowed;for(const auto& b:addon.smallBodyEntries()){if(addon.smallBodyInstalled(b.id)||(resolve("Sol/"+b.name).empty()&&(b.designation.empty()||resolve("Sol/"+b.designation).empty())))allowed.push_back(b.id);}
             try{unsigned count=addon.importSmallBodies(allowed);if(count){open(AddonRestart);row=1;}else addonStatus=tr("No new compatible objects","Nenhum novo astro compatível");}catch(...){addonStatus=tr("Catalog write failed","Falha ao gravar catálogo");}
@@ -578,7 +584,14 @@ void NavigationUI::keepRowVisible(unsigned count){
 }
 bool NavigationUI::handle(const Input& raw,const Input& oldRaw,uint64_t t,float dt){
     inputTime=t;Input n=raw,o=oldRaw;
-    if(addon.busy()){auto job=addon.job();if(addon.poll()){if(job>=AddonManager::Wiki){if(!addon.ok())addonStatus=addon.error();if(job==AddonManager::Trajectories&&addon.ok()){open(AddonRestart);row=1;}else{open(OnlineContent);if(job==AddonManager::Wiki&&addon.ok())menuPhoto(addon.photo());}}else if(addon.ok()){if(job==AddonManager::Catalog)open(AddonStore);else if(job==AddonManager::Metadata)open(AddonDetail);else{open(AddonRestart);row=1;}}else{addonStatus=addon.error();open(AddonStore);}}}
+    if(!updateBootTime)updateBootTime=t;
+    if(autoUpdates&&!autoUpdateAttempted&&!addon.busy()&&page==None&&t-updateBootTime>10000000){
+        autoUpdateAttempted=true;static const char* languages[]={"en","pt_BR","es","fr","it","de"};autoUpdateJob=addon.start(AddonManager::UpdateCheck,"",languages[std::min(lang,5u)]);
+    }
+    if(addon.busy()){auto job=addon.job();if(addon.poll()){if(autoUpdateJob){
+        if(job==AddonManager::UpdateCheck&&addon.ok()&&addon.updateReady()&&autoUpdates){autoUpdateJob=addon.start(AddonManager::UpdateDownload);if(autoUpdateJob)core.flash(tr("Downloading verified update","Baixando atualização verificada"));}
+        else{autoUpdateJob=false;if(job==AddonManager::UpdateDownload&&addon.ok())core.flash(tr("Update saved; install using VitaShell","Atualização salva; instale pelo VitaShell"));}
+    }else if(job>=AddonManager::Wiki){if(!addon.ok())addonStatus=addon.error();if(job==AddonManager::Trajectories&&addon.ok()){open(AddonRestart);row=1;}else{open(OnlineContent);if(job==AddonManager::Wiki&&addon.ok())menuPhoto(addon.photo());}}else if(addon.ok()){if(job==AddonManager::Catalog)open(AddonStore);else if(job==AddonManager::Metadata)open(AddonDetail);else{open(AddonRestart);row=1;}}else{addonStatus=addon.error();open(AddonStore);}}}
     if(imeActive){pollSearch();return true;}
     if(page==Capture){const uint32_t p=raw.buttons&~oldRaw.buttons;if(p&Start){open(Remap);return true;}for(unsigned i=0;i<11;++i)if(p&bindings[i]){std::swap(bindings[i],bindings[remapIndex]);savePrefs();open(Remap);row=remapIndex;return true;}return true;}
     if(page==None){n.buttons=mapped(raw.buttons);o.buttons=mapped(oldRaw.buttons);}

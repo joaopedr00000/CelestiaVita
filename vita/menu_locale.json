@@ -1132,5 +1132,41 @@
     "Redémarrer pour charger le catalogue actualisé ?",
     "Riavviare per caricare il catalogo aggiornato?",
     "Neu starten, um den aktualisierten Katalog zu laden?"
+  ],
+  "Automatic update cancelling": [
+    "Cancelando actualización automática",
+    "Annulation de la mise à jour automatique",
+    "Annullamento aggiornamento automatico",
+    "Automatisches Update wird abgebrochen"
+  ],
+  "Automatic update download": [
+    "Descarga automática de actualizaciones",
+    "Téléchargement automatique des mises à jour",
+    "Download automatico aggiornamenti",
+    "Automatischer Update-Download"
+  ],
+  "On": [
+    "Activado",
+    "Activé",
+    "Attivo",
+    "Ein"
+  ],
+  "Off": [
+    "Desactivado",
+    "Désactivé",
+    "Disattivo",
+    "Aus"
+  ],
+  "Downloading verified update": [
+    "Descargando actualización verificada",
+    "Téléchargement de la mise à jour vérifiée",
+    "Download aggiornamento verificato",
+    "Geprüftes Update wird geladen"
+  ],
+  "Update saved; install using VitaShell": [
+    "Actualización guardada; instala con VitaShell",
+    "Mise à jour enregistrée ; installez via VitaShell",
+    "Aggiornamento salvato; installa con VitaShell",
+    "Update gespeichert; mit VitaShell installieren"
   ]
 }
