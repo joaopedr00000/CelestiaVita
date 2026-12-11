@@ -14,9 +14,11 @@ struct Pool {
     bool attempted=false,ready=false;
     unsigned workers=0;
     std::atomic<bool> stopping{false},failed{false},cancelProbe{false};
-    std::atomic<unsigned> next{0},epoch{0};
+    std::atomic<unsigned> next{0},gate{0};
+    // Bits 0..2: offered but unclaimed. Bits 3..5: actively using batch data.
+    unsigned cooldown[3]={},misses[3]={},offers[3]={},skips[3]={};
+    unsigned serialSmall=0,chunk=1;
     std::atomic<int> probe{-1};
-    std::atomic<bool> completed[3];
     Task task=nullptr;
     void* context=nullptr;
     unsigned jobs=0;
@@ -34,9 +36,10 @@ void consume(unsigned lane){
     try {
         // Every job comes from the same queue. A delayed worker no longer owns a reserved task.
         for(;;){
-            unsigned i=pool.next.fetch_add(1,std::memory_order_relaxed);
-            if(i>=pool.jobs)break;
-            pool.task(pool.context,i);++pool.counts[lane];
+            const unsigned first=pool.next.fetch_add(pool.chunk,std::memory_order_relaxed);
+            if(first>=pool.jobs)break;
+            const unsigned end=first+pool.chunk<pool.jobs?first+pool.chunk:pool.jobs;
+            for(unsigned i=first;i<end;++i){pool.task(pool.context,i);++pool.counts[lane];}
         }
     }catch(...){pool.failed.store(true,std::memory_order_release);}
     pool.elapsed[lane]=sceKernelGetProcessTimeWide()-start;
@@ -59,10 +62,18 @@ int worker(SceSize,void* args){
     for(;;){
         if(sceKernelWaitSema(pool.wake[i],1,nullptr)<0)return -1;
         if(pool.stopping.load(std::memory_order_acquire))return 0;
-        (void)pool.epoch.load(std::memory_order_acquire);
-        consume(i+1);
-        pool.completed[i].store(true,std::memory_order_release);
-        sceKernelSignalSema(pool.done[i],1);
+        // Claim only a currently offered batch. Stale wakeups never touch
+        // stack-owned context from an earlier generation.
+        const unsigned pending=1u<<i,running=pending<<3;
+        unsigned state=pool.gate.load(std::memory_order_acquire);
+        while(state&pending){
+            if(pool.gate.compare_exchange_weak(state,(state&~pending)|running,
+                    std::memory_order_acq_rel,std::memory_order_acquire)){
+                consume(i+1);
+                pool.gate.fetch_and(~running,std::memory_order_acq_rel);
+                break;
+            }
+        }
     }
 }
 void dispose(unsigned i){
@@ -119,19 +130,30 @@ bool startStarWorkers(bool allowFourth){
 }
 bool parallelStarJobs(Task task,void* context,unsigned jobs){
     if(!pool.ready||jobs<pool.workers+1)return false;
+    // Small workloads avoid dispatch and synchronization altogether.
+    if(jobs<8){++pool.serialSmall;return false;}
     const uint64_t batchStart=sceKernelGetProcessTimeWide();
     pool.task=task;pool.context=context;pool.jobs=jobs;
     pool.failed.store(false,std::memory_order_relaxed);
     pool.next.store(0,std::memory_order_relaxed);
     pool.dispatchTime=sceKernelGetProcessTimeWide();
-    for(unsigned i=0;i<pool.workers;++i)pool.completed[i].store(false,std::memory_order_relaxed);
-    pool.epoch.fetch_add(1,std::memory_order_release);
-    for(unsigned i=0;i<pool.workers;++i)sceKernelSignalSema(pool.wake[i],1);
+    unsigned offered=0;
+    for(unsigned i=0;i<4;++i){pool.counts[i]=0;pool.elapsed[i]=0;pool.wakeDelay[i]=0;}
+    pool.chunk=jobs>=256?2u:1u;
+    for(unsigned i=0;i<pool.workers;++i){
+        if(pool.cooldown[i]){--pool.cooldown[i];++pool.skips[i];continue;}
+        offered|=1u<<i;++pool.offers[i];
+    }
+    pool.gate.store(offered,std::memory_order_release);
+    for(unsigned i=0;i<pool.workers;++i)if(offered&(1u<<i))sceKernelSignalSema(pool.wake[i],1);
     consume(0);
     const uint64_t waitStart=sceKernelGetProcessTimeWide();
+    // Atomic close: cancel only unclaimed offers; running workers must finish.
+    const unsigned closing=pool.gate.fetch_and(0x38u,std::memory_order_acq_rel);
+    while(pool.gate.load(std::memory_order_acquire)&0x38u)sceKernelDelayThread(50);
     for(unsigned i=0;i<pool.workers;++i){
-        sceKernelWaitSema(pool.done[i],1,nullptr);
-        if(!pool.completed[i].load(std::memory_order_acquire))pool.failed.store(true,std::memory_order_release);
+        if(closing&(1u<<i)){++pool.misses[i];pool.cooldown[i]=4;}
+        else if((offered&(1u<<i))&&pool.wakeDelay[i+1]>2000u)pool.cooldown[i]=4;
     }
     const uint64_t batchEnd=sceKernelGetProcessTimeWide();
     const uint64_t waitUs=batchEnd-waitStart;
@@ -143,6 +165,9 @@ bool parallelStarJobs(Task task,void* context,unsigned jobs){
         char msg[320];std::snprintf(msg,sizeof(msg),"CPUPOOL batches=%u lanes=%u cores=%u,%u,%u,%u jobs=%u,%u,%u,%u work_us=%llu,%llu,%llu,%llu",pool.batches,pool.workers+1,pool.cpu[0],pool.cpu[1],pool.cpu[2],pool.cpu[3],pool.sum[0],pool.sum[1],pool.sum[2],pool.sum[3],(unsigned long long)pool.sums[0],(unsigned long long)pool.sums[1],(unsigned long long)pool.sums[2],(unsigned long long)pool.sums[3]);log(msg);
         std::snprintf(msg,sizeof(msg),"CPUPOOL_WAIT batches=%u count=%u wait_avg_us=%llu wait_peak_us=%llu wall_avg_us=%llu",pool.batches,pool.windowBatches,(unsigned long long)(pool.waitSum/pool.windowBatches),(unsigned long long)pool.waitPeak,(unsigned long long)(pool.wallSum/pool.windowBatches));log(msg);
         std::snprintf(msg,sizeof(msg),"CPUPOOL_WAKE batches=%u peak_us=%llu,%llu,%llu,%llu",pool.batches,(unsigned long long)pool.wakePeak[0],(unsigned long long)pool.wakePeak[1],(unsigned long long)pool.wakePeak[2],(unsigned long long)pool.wakePeak[3]);log(msg);
+        std::snprintf(msg,sizeof(msg),"CPUPOOL_ADAPT batches=%u offers=%u,%u,%u cancelled=%u,%u,%u cooldown_skips=%u,%u,%u serial_small=%u chunk=%u",pool.batches,pool.offers[0],pool.offers[1],pool.offers[2],pool.misses[0],pool.misses[1],pool.misses[2],pool.skips[0],pool.skips[1],pool.skips[2],pool.serialSmall,pool.chunk);log(msg);
+        for(unsigned i=0;i<3;++i){pool.offers[i]=pool.misses[i]=pool.skips[i]=0;}
+        pool.serialSmall=0;
         for(unsigned i=0;i<4;++i)pool.wakePeak[i]=0;
         pool.waitSum=pool.waitPeak=pool.wallSum=0;pool.windowBatches=0;
         for(unsigned i=0;i<4;++i){pool.sum[i]=0;pool.sums[i]=0;}
