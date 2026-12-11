@@ -1312,6 +1312,38 @@ if 'Vita B19 mip trial' not in t:
     t='namespace vita { bool offlineMipsEnabled(); }\n'+t
     f.write_text(t)
 
+# B19: literal model texture names may refer to an image converted offline.
+# Try the exact requested name first; only fall back to a same-stem format.
+f=root/'src/celengine/texmanager.cpp'
+t=f.read_text()
+if 'Vita B19 literal material fallback' not in t:
+    anchor='''    else
+    {
+        return filename;
+    }
+}
+
+
+Texture* TextureInfo::load'''
+    assert anchor in t
+    t=t.replace(anchor,'''    else
+    {
+        // Vita B19 literal material fallback
+        std::ifstream exact(filename.c_str());
+        if(exact.good())return filename;
+        const std::string::size_type dot=filename.find_last_of('.');
+        if(dot!=std::string::npos){
+            const std::string replacement=resolveWildcard(filename.substr(0,dot)+".*");
+            if(!replacement.empty())return replacement;
+        }
+        return filename;
+    }
+}
+
+
+Texture* TextureInfo::load''',1)
+    f.write_text(t)
+
 # B14 engine HUD translation.
 f=root/'src/celutil/util.h'
 t=f.read_text()
