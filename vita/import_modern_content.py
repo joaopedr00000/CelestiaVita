@@ -239,7 +239,7 @@ exts={".jpg",".jpeg",".png",".dds"}
 # both legacy and modern model references, including binary 3DS/CMOD strings.
 model_refs=set()
 for tree in (root,modern):
-    for model in (tree/"models").rglob("*"):
+    for model in sorted(p for folder in (tree/"models",tree/"extras-standard",tree/"extras") for p in folder.rglob("*")):
         if model.is_file() and model.suffix.lower() in {".3ds",".cmod",".cms"}:
             for hit in re.findall(rb'[A-Za-z0-9_+.-]{1,96}\.(?:jpe?g|png|dds|bmp|tga)\b',model.read_bytes(),re.I):
                 model_refs.add(hit.decode("ascii"))
@@ -249,7 +249,7 @@ import tempfile
 material_dir=pathlib.Path(tempfile.mkdtemp(prefix="vita-materials-"))
 material_sources={}
 for tree in (root,modern):
-    for folder in (tree/"textures",tree/"models"):
+    for folder in (tree/"textures",tree/"models",tree/"extras-standard",tree/"extras"):
         for candidate in sorted(folder.rglob("*")):
             if candidate.is_file() and candidate.suffix.lower() in exts:
                 material_sources[candidate.name.lower()]=candidate
@@ -263,7 +263,17 @@ for name in sorted(model_refs):
     # Preserve byte-identical original filename and format; do not substitute
     # another surface or make up missing labels.
     shutil.copy2(src,material_dir/name)
-    restored_materials.append({"name":name,"source":str(src),"sha256":digest(src)})
+    origin="legacy-1.6.4" if src.is_relative_to(root) else "modern-"+commit
+    relative=str(src.relative_to(root if origin=="legacy-1.6.4" else modern))
+    restored_materials.append({"name":name,"source":relative,"origin":origin,"sha256":digest(src)})
+    # The addon-local lookup also uses lores. Preserve addon-local names
+    # rather than relying exclusively on the common texture namespace.
+    for parent in src.parents:
+        if parent.name=="textures" and parent.parent!=root and parent.is_relative_to(root):
+            local=parent/"lores"/name
+            local.parent.mkdir(parents=True,exist_ok=True)
+            if local!=src: shutil.copy2(src,local)
+            break
 
 chosen={}
 for tier in ["lores","medres","hires"]:
