@@ -42,6 +42,9 @@ void beginLog(){
 }
 void diagnosticFrame(unsigned frame){diagFrame=frame;}
 bool traceRender(){return fullTrace||diagFrame<2||diagFrame%120==0;}
+bool offlineMipsEnabled(){static const bool enabled=[](){SceIoStat st{};return sceIoGetstat("ux0:data/CelestiaVita/mips.enable",&st)>=0;}();return enabled;}
+bool depthMergeEnabled(){static const bool enabled=[](){SceIoStat st{};return sceIoGetstat("ux0:data/CelestiaVita/depth-merge.enable",&st)>=0;}();return enabled;}
+
 void glCheckpoint(const char* phase){
     for(unsigned i=0;i<4;++i){
         const unsigned code=glGetError();
@@ -68,6 +71,7 @@ namespace {
 GLuint loadingBackground=0, loadingText=0;
 unsigned loadingLanguage=0, previousDots=3;
 GLuint menuFont=0;
+GLuint pauseTexture=0;
 uint64_t loadingEpoch=0;
 GLuint readRawTexture(const char* path,int w,int h,GLenum format){
     const size_t size=size_t(w)*h*(format==GL_RGBA?4:3);
@@ -115,11 +119,11 @@ bool loadingBegin(){
     }
     loadingBackground=readRawTexture("app0:loading/background.raw",512,512,GL_RGB);
     loadingText=readRawTexture("app0:loading/text.raw",1024,512,GL_RGBA);
-    if(!loadingBackground||!loadingText){log("B18: loading artwork unavailable");loadingEnd();return false;}
+    if(!loadingBackground||!loadingText){log("B19: loading artwork unavailable");loadingEnd();return false;}
     loadingEpoch=sceKernelGetProcessTimeWide();
     previousDots=3;
     loadingDraw();
-    log("B18: loading screen ready");
+    log("B19: loading screen ready");
     return true;
 }
 void loadingDraw(){
@@ -151,7 +155,7 @@ void loadingDraw(){
     glDisable(GL_BLEND);
     glDisable(GL_TEXTURE_2D);
     vglSwapBuffers(GL_FALSE);
-    char msg[80];std::snprintf(msg,sizeof(msg),"B18: loading frame dots=%u language=%u",dots+1,loadingLanguage);log(msg);
+    char msg[80];std::snprintf(msg,sizeof(msg),"B19: loading frame dots=%u language=%u",dots+1,loadingLanguage);log(msg);
 }
 void loadingEnd(){
     if(loadingBackground||loadingText){
@@ -167,7 +171,7 @@ void loadingEnd(){
     glMatrixMode(GL_MODELVIEW);glLoadIdentity();
     glColor4f(1,1,1,1);
     glEnable(GL_DEPTH_TEST);
-    log("B18: loading resources released");
+    log("B19: loading resources released");
 }
 
 bool start(){
@@ -181,14 +185,14 @@ bool start(){
     }
     sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG_WIDE);
     sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT,SCE_TOUCH_SAMPLING_STATE_START);
-    log("B18: entering vitaGL init (8 MiB legacy pool)");
+    log("B19: entering vitaGL init (8 MiB legacy pool)");
     vglInitExtended(8*1024*1024,960,544,32*1024*1024,SCE_GXM_MULTISAMPLE_NONE);
-    log("B18: vitaGL init returned");
+    log("B19: vitaGL init returned");
     const bool ok=glGetString(GL_VERSION)!=nullptr;
     log(ok?"vitaGL context ready":"vitaGL context unavailable");
     if (!ok) return false;
     char buf[160];
-    snprintf(buf,sizeof(buf),"B18: vitaGL free RAM=%u VRAM=%u",
+    snprintf(buf,sizeof(buf),"B19: vitaGL free RAM=%u VRAM=%u",
              (unsigned)vglMemFree(VGL_MEM_RAM),(unsigned)vglMemFree(VGL_MEM_VRAM));
     log(buf);
     const GLenum infoKeys[]={GL_VENDOR,GL_RENDERER,GL_VERSION};
@@ -234,7 +238,35 @@ bool menuInit(){
     if(!menuFont)log("MENU font unavailable");
     return menuFont!=0;
 }
-void menuEnd(){if(menuFont){glFinish();glDeleteTextures(1,&menuFont);menuFont=0;}}
+bool freezeMenuBackground(){
+    // Once per pause: capture the native framebuffer before drawing UI.
+    std::vector<unsigned char> pixels(960u*544u*4u);
+    glFinish();
+    glReadPixels(0,0,960,544,GL_RGBA,GL_UNSIGNED_BYTE,pixels.data());
+    if(glGetError()!=GL_NO_ERROR){log("MENU_FREEZE capture failed; live fallback");return false;}
+    if(!pauseTexture)glGenTextures(1,&pauseTexture);
+    glBindTexture(GL_TEXTURE_2D,pauseTexture);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+    glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,960,544,0,GL_RGBA,GL_UNSIGNED_BYTE,pixels.data());
+    if(glGetError()!=GL_NO_ERROR){glDeleteTextures(1,&pauseTexture);pauseTexture=0;log("MENU_FREEZE upload failed; live fallback");return false;}
+    log("MENU_FREEZE captured native background");return true;
+}
+void drawFrozenMenuBackground(){
+    glViewport(0,0,960,544);
+    glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,960,544,0,-1,1);
+    glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();
+    glDisable(GL_LIGHTING);glDisable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);glDisable(GL_CULL_FACE);glDisable(GL_BLEND);
+    glEnable(GL_TEXTURE_2D);glBindTexture(GL_TEXTURE_2D,pauseTexture);glColor4f(1,1,1,1);
+    glTexEnvi(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,GL_MODULATE);
+    quad(0,0,960,544,0,1,1,0);
+    glDisable(GL_TEXTURE_2D);glDepthMask(GL_TRUE);glEnable(GL_DEPTH_TEST);
+    glMatrixMode(GL_MODELVIEW);glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
+}
+void releaseFrozenMenuBackground(){if(pauseTexture){glFinish();glDeleteTextures(1,&pauseTexture);pauseTexture=0;}}
+void menuEnd(){releaseFrozenMenuBackground();if(menuFont){glFinish();glDeleteTextures(1,&menuFont);menuFont=0;}}
 namespace {
 void menuRect(float x,float y,float w,float h,float r,float g,float b,float a){
     glDisable(GL_TEXTURE_2D);glColor4f(r,g,b,a);
