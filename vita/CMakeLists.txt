@@ -39,7 +39,9 @@ target_compile_options(celestia_vita PRIVATE -Os -Wno-deprecated-declarations -W
 set_source_files_properties(neon_lab.cpp PROPERTIES COMPILE_OPTIONS "-O3;-mfpu=neon;-ffp-contract=off")
 set_source_files_properties("${UPSTREAM_DIR}/src/celengine/staroctree.cpp" "${UPSTREAM_DIR}/src/celengine/lodspheremesh.cpp" "${UPSTREAM_DIR}/src/celengine/render.cpp" PROPERTIES COMPILE_OPTIONS "-O2;-ffp-contract=off")
 target_compile_options(celestia_lua PRIVATE -Os)
-target_link_options(celestia_vita PRIVATE -Wl,--strip-debug)
+# Reserve address space for vita-elf-create module and import metadata, independently of code size.
+# The VitaSDK binutils linker script aligns the data segment after __sce_headroom.
+target_link_options(celestia_vita PRIVATE -Wl,--strip-debug -Wl,--defsym=__sce_headroom=0x4000)
 target_link_libraries(celestia_vita PRIVATE celestia_lua -Wl,--start-group zip curl ssl crypto zstd lzma bz2 z pthread -Wl,--end-group SceNet_stub SceNetCtl_stub SceSsl_stub vitaGL vitashark SceShaccCgExt mathneon jpeg png z intl m
  SceAppMgr_stub SceAppUtil_stub SceCtrl_stub SceCommonDialog_stub SceIme_stub SceDisplay_stub SceGxm_stub SceShaccCg_stub SceSysmodule_stub SceSysmem_stub ScePower_stub SceTouch_stub SceRtc_stub SceLibKernel_stub SceKernelDmacMgr_stub taihen_stub)
 vita_create_self(eboot.bin celestia_vita UNSAFE)
