@@ -338,6 +338,10 @@ struct VitaStarQuery {
     std::vector<VitaStarJob> jobs;
     std::vector<VitaStarCollector> result;
     bool reference=false;
+    bool cacheValid=false;
+    const StarOctree* cachedRoot=nullptr;
+    Planef cachedPlanes[5];
+    float cachedScale=0;
 };
 void vitaStarTask(void* ctx,unsigned i) {
     VitaStarQuery& q=*static_cast<VitaStarQuery*>(ctx);
@@ -381,9 +385,27 @@ void vitaStarTask(void* ctx,unsigned i) {
     // the huge upper levels before dispatch. Preserve DFS callback order.
     static VitaStarQuery q;
     static bool checked=false,compatible=true;
-    static unsigned queries=0;
+    static unsigned queries=0,cacheHits=0,cacheMisses=0;
     if(scale==10000000.0f&&!q.reference&&compatible)
     {
+        // Exact key only: never approximate camera, distance or magnitude.
+        bool same=q.cacheValid&&q.cachedRoot==this&&q.cachedScale==scale
+            &&q.position.x==obsPosition.x&&q.position.y==obsPosition.y&&q.position.z==obsPosition.z
+            &&q.limit==limitingFactor;
+        for(unsigned i=0;same&&i<5;++i){
+            const auto& a=q.cachedPlanes[i];const auto& b=frustumPlanes[i];
+            same=a.normal.x==b.normal.x&&a.normal.y==b.normal.y&&a.normal.z==b.normal.z&&a.d==b.d;
+        }
+        if(same){
+            ++cacheHits;
+            for(unsigned i=0;i<q.jobs.size();++i)
+                for(const auto& hit:q.result[i].hits)processor.process(*hit.star,hit.distance,hit.mag);
+            if(cacheHits==1||cacheHits%120==0){
+                char msg[128];std::snprintf(msg,sizeof(msg),"STARCACHE hits=%u misses=%u exact=1",cacheHits,cacheMisses);vita::log(msg);
+            }
+            return;
+        }
+        ++cacheMisses;q.cacheValid=false;
         q.position=obsPosition;q.planes=frustumPlanes;q.limit=limitingFactor;
         q.jobs.clear();
         std::function<void(const StarOctree*,float,unsigned)> plan;
@@ -433,6 +455,9 @@ void vitaStarTask(void* ctx,unsigned i) {
                     vita::log(compatible?"CPUPOOL serial comparison PASS":"CPUPOOL serial comparison FAIL; serial fallback");
                 }
                 if(compatible){
+                    q.cachedRoot=this;q.cachedScale=scale;
+                    for(unsigned i=0;i<5;++i)q.cachedPlanes[i]=frustumPlanes[i];
+                    q.cacheValid=true;
                     unsigned hits=0,records=0,branches=0;
                     for(unsigned i=0;i<q.jobs.size();++i){
                         records+=q.jobs[i].count;
@@ -1267,6 +1292,106 @@ void reportModels(unsigned frame){
 }
 }
 '''+t
+    f.write_text(t)
+
+# B21: combine adjacent compatible triangle groups and meshes at load time.
+# Original vertex order, material indices and triangle order are retained.
+# No reordering across transparent or incompatible material/vertex layouts.
+f=root/'src/celengine/mesh.h'
+t=f.read_text()
+if 'vitaOwnedIndices' not in t:
+    t=t.replace('        mutable bool vitaIndicesChecked=false;', '''        mutable bool vitaIndicesChecked=false;
+        // B21 owns only newly constructed batching indices. Legacy ownership unchanged.
+        std::vector<uint32> vitaOwnedIndices;''',1)
+    f.write_text(t)
+f=root/'src/celengine/model.cpp'
+t=f.read_text()
+if 'Vita B21 model batching' not in t:
+    t='#include <cstring>\n#include <memory>\n#include <cstdio>\nnamespace vita { void log(const char*); }\n'+t
+    anchor='    sort(meshes.begin(), meshes.end(), MeshComparatorAdapter(comparator));'
+    assert anchor in t
+    t=t.replace(anchor,anchor+'''
+    // Vita B21 model batching: preserve the already sorted draw sequence.
+    // Merge only complete contiguous runs of identical material and layout.
+    auto sameLayout=[](const Mesh::VertexDescription& a,const Mesh::VertexDescription& b){
+        if(a.stride!=b.stride||a.nAttributes!=b.nAttributes)return false;
+        for(unsigned k=0;k<a.nAttributes;++k)
+            if(a.attributes[k].semantic!=b.attributes[k].semantic||
+               a.attributes[k].format!=b.attributes[k].format||
+               a.attributes[k].offset!=b.attributes[k].offset)return false;
+        return true;
+    };
+    auto eligible=[&](const Mesh* mesh,uint32 material){
+        if(!mesh||!mesh->getVertexData()||!mesh->getVertexCount()||
+           !mesh->getVertexStride()||!mesh->getGroupCount()||
+           mesh->getVertexCount()>65535u||material>=materials.size()||
+           !materials[material]||materials[material]->opacity!=1.0f||
+           materials[material]->blend!=Mesh::NormalBlend)return false;
+        for(unsigned g=0;g<mesh->getGroupCount();++g){
+            const auto* group=mesh->getGroup(g);
+            if(!group||group->materialIndex!=material||group->prim!=Mesh::TriList||
+               !group->indices||!group->nIndices||group->nIndices%3)return false;
+            for(unsigned k=0;k<group->nIndices;++k)
+                if(group->indices[k]>=mesh->getVertexCount())return false;
+        }
+        return true;
+    };
+    const unsigned oldMeshes=meshes.size();
+    unsigned beforeGroups=0,afterGroups=0;
+    for(auto* mesh:meshes)beforeGroups+=mesh->getGroupCount();
+    for(size_t first=0;first<meshes.size();){
+        Mesh* base=meshes[first];
+        if(!base->getGroupCount()){++first;continue;}
+        const uint32 material=base->getGroup(0)->materialIndex;
+        if(!eligible(base,material)){++first;continue;}
+        const auto& layout=base->getVertexDescription();
+        size_t end=first;unsigned vertices=0,indices=0,groups=0;
+        for(;end<meshes.size();++end){
+            auto* mesh=meshes[end];
+            if(!sameLayout(layout,mesh->getVertexDescription())||!eligible(mesh,material))break;
+            unsigned add=0;bool overflow=false;
+            for(unsigned g=0;g<mesh->getGroupCount();++g){
+                unsigned n=mesh->getGroup(g)->nIndices;
+                if(n>60000u-add){overflow=true;break;}add+=n;
+            }
+            if(overflow||mesh->getVertexCount()>65535u-vertices||
+               add>60000u-indices||
+               (uint64_t)(vertices+mesh->getVertexCount())*layout.stride>4u*1024u*1024u)break;
+            vertices+=mesh->getVertexCount();indices+=add;groups+=mesh->getGroupCount();
+        }
+        if(end==first||groups<2){++first;continue;}
+        std::unique_ptr<Mesh> merged(new Mesh());
+        if(!merged->setVertexDescription(layout)){++first;continue;}
+        std::unique_ptr<char[]> data(new char[(size_t)vertices*layout.stride]);
+        std::unique_ptr<Mesh::PrimitiveGroup> group(new Mesh::PrimitiveGroup());
+        group->prim=Mesh::TriList;group->materialIndex=material;group->nIndices=indices;
+        group->vitaOwnedIndices.resize(indices);
+        unsigned vertexOffset=0,indexOffset=0;
+        for(size_t i=first;i<end;++i){
+            const auto* mesh=meshes[i];
+            std::memcpy(data.get()+(size_t)vertexOffset*layout.stride,mesh->getVertexData(),
+                        (size_t)mesh->getVertexCount()*layout.stride);
+            for(unsigned g=0;g<mesh->getGroupCount();++g){
+                const auto* src=mesh->getGroup(g);
+                for(unsigned k=0;k<src->nIndices;++k)
+                    group->vitaOwnedIndices[indexOffset++]=vertexOffset+src->indices[k];
+            }
+            vertexOffset+=mesh->getVertexCount();
+        }
+        group->indices=group->vitaOwnedIndices.data();
+        merged->setVertices(vertices,data.release());
+        merged->addGroup(group.get());group.release();
+        merged->setName(base->getName());
+        for(size_t i=first;i<end;++i)delete meshes[i];
+        meshes[first]=merged.release();
+        meshes.erase(meshes.begin()+first+1,meshes.begin()+end);
+        ++first;
+    }
+    for(auto* mesh:meshes)afterGroups+=mesh->getGroupCount();
+    if(beforeGroups!=afterGroups){
+        char msg[160];std::snprintf(msg,sizeof(msg),"MODEL_BATCH meshes_before=%u meshes_after=%u groups_before=%u groups_after=%u",oldMeshes,(unsigned)meshes.size(),beforeGroups,afterGroups);vita::log(msg);
+    }
+''',1)
     f.write_text(t)
 
 # B19: experiment only. Merge contiguous partitions when their combined
