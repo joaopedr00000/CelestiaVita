@@ -240,6 +240,13 @@ if [[ "$lab" == 1 ]]; then
   grep -q '^CPUPOOL_WAIT ' "$log"
   grep -q '^TEXTURE_TIMING ' "$log"
   grep -q '^RENDER_STAGE ' "$log"
+  if [[ "$(basename "$vpk")" == *0.19-test* ]]; then
+    grep -q '^CPUPOOL_WAKE ' "$log"
+    grep -q '^MODEL_STATS ' "$log"
+    ! grep -q '^MODEL_DRAW ' "$log"
+    grep -q '^LAB MENU snapshot ' "$log"
+    ! grep -Eq 'TEXTURE missing_or_invalid textures/lores/(isspanel|isssolar|issrad)\\.jpg' "$log"
+  fi
   grep -q "^LAB navigation Sol/Earth/ISS " "$log"
   grep -q "^LAB navigation Sol/Neptune/Larissa " "$log"
   if [[ "$(basename "$vpk")" == *0.[456789]-test* || "$(basename "$vpk")" == *0.1[0-9]-test* ]]; then
