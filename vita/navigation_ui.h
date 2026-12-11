@@ -29,6 +29,10 @@ private:
     uint32_t mapped(uint32_t) const;
     std::string bindingName(unsigned) const;
     unsigned row=0,category=0,objectIndex=0,lang=0,letter=0;
+    unsigned menuFirst=0,menuTouchId=0;
+    bool menuTouch=false,menuDrag=false;
+    float menuStartY=0,menuStartX=0,menuCarry=0;
+    void keepRowVisible(unsigned count);
     bool savedPause=false,quit=false,showFPS=false,invX=false,invY=false;
     float sensitivity=1,zoomSensitivity=1,touchSensitivity=1;
     uint64_t triangleStart=0,tapTime=0;

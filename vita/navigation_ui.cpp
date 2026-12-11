@@ -102,6 +102,20 @@ std::string normalizedName(const std::string& text){
     const std::string low=folded(text);
     if(low=="via lactea"||low=="via láctea")return "Milky Way";
     if(low=="pleiades"||low=="plêiades")return "Pleiades";
+    if(low=="terra")return "Earth";
+    if(low=="lua")return "Moon";
+    if(low=="mercúrio"||low=="mercurio")return "Mercury";
+    if(low=="vênus"||low=="venus")return "Venus";
+    if(low=="marte")return "Mars";
+    if(low=="júpiter"||low=="jupiter")return "Jupiter";
+    if(low=="saturno")return "Saturn";
+    if(low=="urano")return "Uranus";
+    if(low=="netuno")return "Neptune";
+    if(low=="plutão"||low=="plutao")return "Pluto";
+    if(low=="andrômeda"||low=="andromeda")return "M 31";
+    if(low=="voyager1")return "Voyager 1";
+    if(low=="voyager2")return "Voyager 2";
+    if(low=="estação espacial internacional"||low=="estacao espacial internacional")return "ISS";
     for(const char* prefix:{"m","ngc","ic","hip","hd","sao"}){
         const std::string p=prefix;
         if(low.size()>p.size()&&low.compare(0,p.size(),p)==0&&std::isdigit(static_cast<unsigned char>(low[p.size()])))return text.substr(0,p.size())+" "+text.substr(p.size());
@@ -176,9 +190,10 @@ const std::vector<std::string>& NavigationUI::objects()const{
                     const int cls=body->getClassification();
                     const bool planet=cls&Body::Planet, dwarf=cls&Body::DwarfPlanet;
                     const bool moon=cls&(Body::Moon|Body::MinorMoon), small=cls&(Body::Asteroid|Body::Comet);
+                    const bool spacecraft=cls&Body::Spacecraft;
                     const std::string path=prefix+"/"+body->getName();
-                    bool include=(category==0&&solar&&planet)||(category==1&&dwarf)||(category==2&&moon)||(category==4&&!solar&&planet)||(category==7&&small)||(category==8&&!planet&&!dwarf&&!moon&&!small);
-                    if(include)v.push_back(path+" | "+Selection(body).getName());
+                    bool include=(category==0&&solar&&planet)||(category==1&&dwarf)||(category==2&&moon)||(category==4&&!solar&&planet)||(category==7&&small)||(category==8&&spacecraft);
+                    if(include)v.push_back(body->getName()+" | "+path);
                     visit(body->getSatellites(),path);
                 }
             };
@@ -217,10 +232,10 @@ std::string NavigationUI::title()const{
 std::vector<std::string> NavigationUI::rows()const{
     switch(page){
         case Pause:return {tr("Continue","Continuar"),tr("Search celestial objects","Procurar objeto celeste"),tr("Favorites","Favoritos"),tr("Synchronize real time","Sincronizar horário real"),tr("Time speed: normal 1x","Velocidade do tempo: normal 1x"),tr("Clock: ","Relógio: ")+(localClock?tr("Local","Local"):"UTC"),tr("Settings","Configurações"),tr("Button guide","Guia de botões"),tr("Exit","Sair")};
-        case Catalog:return {tr("Search catalog","Pesquisar catálogo"),tr("Solar System","Sistema Solar"),tr("Dwarf planets","Planetas anões"),tr("Moons","Satélites naturais"),tr("Stars","Estrelas"),tr("Exoplanets","Exoplanetas"),tr("Galaxies","Galáxias"),tr("Star clusters","Aglomerados estelares"),tr("Comets and asteroids","Cometas e asteroides"),tr("Other bodies / spacecraft","Outros astros / naves")};
+        case Catalog:return {tr("Search by name","Pesquisar por nome"),tr("Solar System","Planetas do Sistema Solar"),tr("Dwarf planets","Planetas anões"),tr("Moons","Satélites naturais"),tr("Stars","Estrelas"),tr("Exoplanets","Exoplanetas"),tr("Galaxies","Galáxias"),tr("Star clusters","Aglomerados estelares"),tr("Comets and asteroids","Cometas e asteroides"),tr("Spacecraft and probes","Naves e sondas espaciais")};
         case Objects:return objects();
         case Search:return {tr("Name: ","Nome: ")+query,tr("Character: ","Caractere: ")+alphabet[letter],tr("Add character","Adicionar caractere"),tr("Delete character","Apagar caractere"),tr("Search now","Pesquisar")};
-        case Results:return matches.empty()?std::vector<std::string>{tr("No matches","Nenhum resultado")}:matches;
+        case Results:{auto v=matches;v.insert(v.begin(),tr("Search again","Pesquisar novamente"));if(matches.empty())v.push_back(tr("No matches","Nenhum resultado"));return v;}
         case Favorites:{auto v=favorites;v.insert(v.begin(),tr("Add/remove current object","Adicionar/remover astro atual"));return v;}
         case Settings:return {tr("Navigation","Navegação"),tr("Customize controls","Personalizar controles"),tr("Controls","Controles"),tr("Language","Idioma"),tr("Advanced settings","Configurações avançadas"),tr("About","Sobre")};
         case Navigation:{
@@ -234,18 +249,18 @@ std::vector<std::string> NavigationUI::rows()const{
         case Language:return {tr("System language (auto)","Idioma do sistema (auto)"),"English","Português (Brasil)","Español","Français","Italiano","Deutsch"};
         case Advanced:return {tr("View logs","Visualizar logs"),tr("Detailed trace (restart): ","Log detalhado (reiniciar): ")+(exists(tracePath)?"ON":"OFF"),tr("GPU sync test (restart): ","Teste sincronização GPU (reiniciar): ")+(exists(syncPath)?"ON":"OFF"),tr("Multicore: automatic","Multicore: automático"),tr("CPU3: automatic when available","CPU3: automático se disponível"),tr("Restore diagnostic defaults","Restaurar diagnóstico padrão")};
         case Logs:return logLines;
-        case About:return {"Celestia Vita B22","Celestia 1.6.4 / GPL-2.0-or-later","PS Vita / 960 x 544",tr("Native astronomy simulator","Simulador astronômico nativo"),tr("Original Celestia Development Team","Equipe original Celestia"),tr("Vita port / Cangacodev","Port Vita / Cangacodev"),"github.com/joaopedr00000/CelestiaVita"};
+        case About:return {"Celestia Vita B24","Celestia 1.6.4 / GPL-2.0-or-later","PS Vita / 960 x 544",tr("Native astronomy simulator","Simulador astronômico nativo"),tr("Original Celestia Development Team","Equipe original Celestia"),tr("Vita port / Cangacodev","Port Vita / Cangacodev"),"github.com/joaopedr00000/CelestiaVita"};
         case Exit:return {tr("No","Não"),tr("Yes, exit","Sim, sair")};
         default:return {};
     }
 }
-std::string NavigationUI::footer()const{return page==Search?tr("Left/Right: character   X: add   Triangle: search","Esq/Dir: caractere   X: adicionar   Triângulo: buscar"):tr("X Confirm    O Back    START Continue","X Confirmar    O Voltar    START Continuar");}
+std::string NavigationUI::footer()const{return page==Search?tr("Left/Right: character   X: add   Triangle: search","Esq/Dir: caractere   X: adicionar   Triângulo: buscar"):tr("X Select   O Back   L/R Page   Drag to scroll","X Selecionar   O Voltar   L/R Página   Arraste para rolar");}
 void NavigationUI::open(Page p){
     if(page==None){savedPause=core.getSimulation()->getPauseState();core.getSimulation()->setPauseState(true);log("MENU pause entered");}
-    page=p;row=0;
+    page=p;row=0;menuFirst=0;menuTouch=false;menuDrag=false;menuCarry=0;
     if(p==Logs){logLines=diagnosticLogRows();row=0;}
 }
-void NavigationUI::close(){page=None;core.getSimulation()->setPauseState(savedPause);core.vitaResetClock();triangleStart=0;triangleLong=false;touchMoved=true;touchPinched=true;log("MENU resumed");}
+void NavigationUI::close(){menuTouch=false;menuDrag=false;page=None;core.getSimulation()->setPauseState(savedPause);core.vitaResetClock();triangleStart=0;triangleLong=false;touchMoved=true;touchPinched=true;log("MENU resumed");}
 void NavigationUI::back(){
     switch(page){
         case Pause:close();break;
@@ -265,7 +280,7 @@ void NavigationUI::choose(const std::string& name){
     Selection s=resolve(name);
     if(s.empty()){core.flash(tr("Object unavailable","Astro indisponível"));log(("NAV missing "+name).c_str());return;}
     log(("NAV selection begin "+name).c_str());
-    core.cancelScript();sim.setSelection(s);sim.getUniverse()->getStarCatalog()->vitaArchiveFocus(s.star());close();core.flash(name);log(("NAV selected "+name).c_str());
+    core.cancelScript();sim.setSelection(s);sim.getUniverse()->getStarCatalog()->vitaArchiveFocus(s.star());close();core.flash(s.getName());log(("NAV selected "+name).c_str());
     // A galaxy containing the observer has no safe exterior view at this position.
     // Schedule the existing real overview journey rather than centering from inside.
     const double d=astro::microLightYearsToKilometers((sim.getObserver().getPosition()-s.getPosition(sim.getTime())).length());
@@ -289,7 +304,7 @@ void NavigationUI::cycle(int delta){
         if(category<9&&objectIndex==0)continue;
         if(category==3&&(v[objectIndex]==tr("< Previous page","< Página anterior")||v[objectIndex]==tr("> Next page","> Próxima página")))continue;
         Selection s=resolve(v[objectIndex]);
-        if(!s.empty()){core.cancelScript();sim.setSelection(s);sim.getUniverse()->getStarCatalog()->vitaArchiveFocus(s.star());sim.centerSelection(0.5);core.flash(v[objectIndex]);return;}
+        if(!s.empty()){core.cancelScript();sim.setSelection(s);sim.getUniverse()->getStarCatalog()->vitaArchiveFocus(s.star());sim.centerSelection(0.5);core.flash(s.getName());return;}
     }
 }
 void NavigationUI::go(){
@@ -354,14 +369,32 @@ void NavigationUI::zoom(float amount){
 void NavigationUI::search(){
     matches.clear();
     if(!query.empty()){
-        matches=core.getSimulation()->getObjectCompletion(normalizedName(query),true);
-        if(matches.size()>128)matches.resize(128);
-        // Include bodies of remote planetary systems, not only current context.
-        unsigned saved=category;const std::string needle=folded(query);
-        for(unsigned c=0;c<9&&matches.size()<128;++c){if(c==3)continue;category=c;for(const auto& name:objects()){if(name==tr("Search catalog","Pesquisar catálogo"))continue;if(folded(name).find(needle)!=std::string::npos&&std::find(matches.begin(),matches.end(),name)==matches.end())matches.push_back(name);if(matches.size()>=128)break;}}
+        const std::string key=normalizedName(query),needle=folded(key);
+        const unsigned saved=category;
+        auto add=[&](const std::string& name){
+            if(matches.size()>=128)return;
+            Selection obj=resolve(name);
+            if(obj.empty())return;
+            // Deduplicate resolved objects, not merely their textual aliases.
+            for(const auto& previous:matches)if(resolve(previous)==obj)return;
+            matches.push_back(name);
+        };
+        if(!resolve(key).empty())add(key);
+        // Named bodies and actual spacecraft get precedence over raw catalog IDs.
+        for(unsigned c:{8u,0u,1u,2u,7u,4u,5u,6u}){
+            if(matches.size()>=128)break;
+            category=c;
+            for(const auto& name:objects()){
+                if(name==tr("Search catalog","Pesquisar catálogo"))continue;
+                if(folded(name).find(needle)!=std::string::npos)add(name);
+                if(matches.size()>=128)break;
+            }
+        }
         category=saved;
-        Selection s=resolve(query);
-        if(!s.empty()&&std::find(matches.begin(),matches.end(),query)==matches.end())matches.insert(matches.begin(),query);
+        if(matches.size()<128){
+            auto completion=core.getSimulation()->getObjectCompletion(key,true);
+            for(const auto& name:completion){add(name);if(matches.size()>=128)break;}
+        }
     }
     open(Results);
 }
@@ -369,9 +402,9 @@ void NavigationUI::activate(){
     switch(page){
         case Pause:if(row==0)close();else if(row==1){catalogBack=Pause;open(Catalog);}else if(row==2)open(Favorites);else if(row==3)synchronizeClock();else if(row==4){savedPause=false;close();core.getSimulation()->setTimeScale(1.0);}else if(row==5){localClock=!localClock;updateClockZone(core,localClock);}else if(row==6)open(Settings);else if(row==7){controlsBack=Pause;open(Controls);}else open(Exit);break;
         case Catalog:if(row==0){beginSearch();}else{category=row-1;objectIndex=0;if(category==3)starPage=0;open(Objects);}break;
-        case Objects:{const auto& v=objects();if(row<v.size()){if(row==0){beginSearch();}else if(category==3&&v[row]==tr("< Previous page","< Página anterior")){--starPage;row=0;}else if(category==3&&v[row]==tr("> Next page","> Próxima página")){++starPage;row=0;}else{objectIndex=row;choose(v[row]);}}break;}
+        case Objects:{const auto& v=objects();if(row<v.size()){if(row==0){beginSearch();}else if(category==3&&v[row]==tr("< Previous page","< Página anterior")){--starPage;row=0;menuFirst=0;}else if(category==3&&v[row]==tr("> Next page","> Próxima página")){++starPage;row=0;menuFirst=0;}else{objectIndex=row;choose(v[row]);}}break;}
         case Search:if(row<=2){if(query.size()<48)query+=alphabet[letter];}else if(row==3){if(!query.empty())query.pop_back();}else search();break;
-        case Results:if(row<matches.size())choose(matches[row]);break;
+        case Results:if(row==0){open(searchBack);beginSearch();}else if(row-1<matches.size())choose(matches[row-1]);break;
         case Favorites:if(row==0)saveFavorite();else if(row<=favorites.size()){category=9;objectIndex=row-1;choose(favorites[row-1]);}break;
         case Settings:{Page p[]={Navigation,Remap,Controls,Language,Advanced,About};if(row<6){controlsBack=Settings;open(p[row]);}break;}
         case Remap:if(row<11){remapIndex=row;open(Capture);}else open(Restore);break;
@@ -389,6 +422,12 @@ void NavigationUI::activate(){
         default:break;
     }
 }
+void NavigationUI::keepRowVisible(unsigned count){
+    const unsigned maxFirst=count>8?count-8:0;
+    if(row<menuFirst)menuFirst=row;
+    else if(row>=menuFirst+8)menuFirst=row-7;
+    menuFirst=std::min(menuFirst,maxFirst);
+}
 bool NavigationUI::handle(const Input& raw,const Input& oldRaw,uint64_t t,float dt){
     Input n=raw,o=oldRaw;
     if(imeActive){pollSearch();return true;}
@@ -404,6 +443,7 @@ bool NavigationUI::handle(const Input& raw,const Input& oldRaw,uint64_t t,float 
             if(pressed&Down)row=(row+1)%v.size();
             if(pressed&L)row=row>8?row-8:0;
             if(pressed&R)row=std::min<unsigned>(row+8,v.size()-1);
+            if(pressed&(Up|Down|L|R))keepRowVisible(v.size());
         }
         if(page==Search){
             if(pressed&Left)letter=(letter+sizeof(alphabet)-2)%(sizeof(alphabet)-1);
@@ -411,12 +451,27 @@ bool NavigationUI::handle(const Input& raw,const Input& oldRaw,uint64_t t,float 
             if(pressed&Square&&!query.empty())query.pop_back();
             if(pressed&Triangle){search();return true;}
         }
-        if(pressed&Cross)activate();
-        else if(n.fingers==1&&o.fingers==0&&n.x>=146&&n.x<=814&&n.y>=120&&n.y<456){
-            unsigned first=row>=8?row-7:0;
-            unsigned choice=first+unsigned((n.y-120)/42);
-            if(choice<v.size()){row=choice;activate();}
-        }
+        if(pressed&Cross){menuTouch=false;activate();return true;}
+        const unsigned maxFirst=v.size()>8?unsigned(v.size()-8):0;
+        if(n.fingers==1&&o.fingers==0&&n.x>=92&&n.x<=868&&n.y>=120&&n.y<456){
+            menuTouch=true;menuDrag=false;menuTouchId=n.id;menuStartX=n.x;menuStartY=n.y;menuCarry=0;
+            if(n.x>=844&&maxFirst){menuDrag=true;menuFirst=unsigned(std::round(std::max(0.0f,std::min(1.0f,(n.y-120)/336.0f))*maxFirst));row=menuFirst;}
+        }else if(menuTouch&&n.fingers==1&&o.fingers==1&&n.id==menuTouchId&&o.id==menuTouchId){
+            if(distance(n.x,n.y,menuStartX,menuStartY)>9)menuDrag=true;
+            if(menuDrag&&maxFirst){
+                if(menuStartX>=844)menuFirst=unsigned(std::round(std::max(0.0f,std::min(1.0f,(n.y-120)/336.0f))*maxFirst));
+                else{
+                    menuCarry+=o.y-n.y;
+                    const int delta=int(menuCarry/30.0f);
+                    if(delta){menuFirst=unsigned(std::max(0,std::min(int(maxFirst),int(menuFirst)+delta)));menuCarry-=delta*30.0f;}
+                }
+                if(row<menuFirst||row>=menuFirst+8)row=menuFirst;
+            }
+        }else if(menuTouch&&n.fingers==0){
+            const bool tap=!menuDrag&&o.fingers==1&&o.id==menuTouchId&&o.x>=92&&o.x<844&&o.y>=120&&o.y<456;
+            menuTouch=false;menuDrag=false;
+            if(tap){const unsigned choice=menuFirst+unsigned((o.y-120)/42);if(choice<v.size()){row=choice;activate();}}
+        }else if(n.fingers>1){menuTouch=false;menuDrag=false;}
         return true;
     }
     if(pressed&Start){open(Pause);return true;}
@@ -466,7 +521,12 @@ bool NavigationUI::handle(const Input& raw,const Input& oldRaw,uint64_t t,float 
     }
     return false;
 }
-void NavigationUI::draw(){if(page==Objects)menuDraw(title(),objects(),row,footer());else if(page!=None)menuDraw(title(),rows(),row,footer());}
+void NavigationUI::draw(){
+    if(page==None)return;
+    std::vector<std::string> local;const auto& v=page==Objects?objects():(local=rows());
+    if(!v.empty()){row=std::min<unsigned>(row,v.size()-1);keepRowVisible(v.size());}
+    menuDraw(title(),v,row,footer(),menuFirst);
+}
 bool NavigationUI::labSelect(const char* name,bool follow){
     open(Catalog);
     Selection expected=resolve(name);
@@ -498,12 +558,16 @@ bool NavigationUI::selfTest(){
     if(paused()||sim.getPauseState()||sim.getTimeScale()!=1.0||std::abs(sim.getTime()-currentTdb())>2.0/86400.0)return false;
     log("LAB PASS real time synchronization");
     open(Logs);
-    if(logLines.size()<8||logLines[0]!="B23: gravacao confirmada"){
+    if(logLines.size()<8||logLines[0]!="B24: gravacao confirmada"){
         log(("LAB FAIL current session log viewer lines="+std::to_string(logLines.size())+
              " header="+(logLines.empty()?std::string("(empty)"):logLines[0])).c_str());
         return false;
     }
     draw();close();log("LAB PASS current session log viewer");
+    open(Catalog); Input down{},move{},up{};down.fingers=1;down.id=7;down.x=400;down.y=380;move=down;move.y=180;
+    handle(down,up,3000000,0.033f);handle(move,down,3100000,0.033f);handle(up,move,3200000,0.033f);
+    if(page!=Catalog||menuFirst==0){log("LAB FAIL menu drag");return false;}
+    close();log("LAB PASS menu drag no accidental selection");
     return true;
 }
 }

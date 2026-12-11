@@ -586,5 +586,23 @@
     "Journal de la session actuelle",
     "Registro della sessione corrente",
     "Protokoll der aktuellen Sitzung"
+  ],
+  "Spacecraft and probes": [
+    "Naves y sondas",
+    "Vaisseaux et sondes",
+    "Veicoli e sonde",
+    "Raumschiffe und Sonden"
+  ],
+  "Search again": [
+    "Buscar de nuevo",
+    "Rechercher encore",
+    "Cerca ancora",
+    "Erneut suchen"
+  ],
+  "X Select   O Back   L/R Page   Drag to scroll": [
+    "X Elegir   O Atrás   L/R Página   Arrastrar",
+    "X Choisir   O Retour   L/R Page   Glisser",
+    "X Scegli   O Indietro   L/R Pagina   Trascina",
+    "X Wählen   O Zurück   L/R Seite   Ziehen"
   ]
 }

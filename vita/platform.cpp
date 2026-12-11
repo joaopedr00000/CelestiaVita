@@ -143,7 +143,7 @@ void beginLog(){
     // EXCL prevents overwriting another launch even if RTC is invalid.
     for(unsigned location=0;location<2&&!sessionLog.active;++location){
         for(unsigned attempt=0;attempt<8&&!sessionLog.active;++attempt){
-            char name[64];std::snprintf(name,sizeof(name),"B23-%08x-%08x-%u.log",stamp,nonce,attempt);
+            char name[64];std::snprintf(name,sizeof(name),"B24-%08x-%08x-%u.log",stamp,nonce,attempt);
             char path[128];std::snprintf(path,sizeof(path),"%s/%s",location?"ux0:data":"ux0:data/CelestiaVita",name);
             createSink(sessionLog,path,SCE_O_EXCL);
         }
@@ -159,7 +159,7 @@ void beginLog(){
     const bool performance=sceIoGetstat("ux0:data/CelestiaVita/benchmark.enable",&st)>=0||
         sceIoGetstat("ux0:data/CelestiaVita/hubble-bench.enable",&st)>=0;
     fullTrace=!performance&&sceIoGetstat("ux0:data/CelestiaVita/trace.enable",&st)>=0;
-    char msg[256];std::snprintf(msg,sizeof(msg),"LOG_SESSION build=B23 file=%s rtc=%u nonce=%u",sessionLog.path,stamp,nonce);
+    char msg[256];std::snprintf(msg,sizeof(msg),"LOG_SESSION build=B24 file=%s rtc=%u nonce=%u",sessionLog.path,stamp,nonce);
     appendLocked(msg);
     appendLocked("LOG_REVISION " VITA_BUILD_REVISION);
     appendLocked(fullTrace?"DIAG detailed rendering trace enabled":"DIAG sampled render trace enabled");
@@ -170,7 +170,7 @@ std::vector<std::string> diagnosticLogRows(){
     std::vector<std::string> result;
     const LogSink& best=sessionLog.verified?sessionLog:compatLog.verified?compatLog:sessionLog;
     char msg[160];
-    result.push_back(best.verified?"B23: gravacao confirmada":"B23: ERRO NA GRAVACAO");
+    result.push_back(best.verified?"B24: gravacao confirmada":"B24: ERRO NA GRAVACAO");
     std::string path=best.path;
     size_t slash=path.find_last_of('/');
     result.push_back(path.empty()?"Nenhum arquivo criado":path.substr(0,slash+1));
@@ -312,11 +312,11 @@ bool loadingBegin(){
     }
     loadingBackground=readRawTexture("app0:loading/background.raw",512,512,GL_RGB);
     loadingText=readRawTexture("app0:loading/text.raw",1024,512,GL_RGBA);
-    if(!loadingBackground||!loadingText){log("B23: loading artwork unavailable");loadingEnd();return false;}
+    if(!loadingBackground||!loadingText){log("B24: loading artwork unavailable");loadingEnd();return false;}
     loadingEpoch=sceKernelGetProcessTimeWide();
     previousDots=3;
     loadingDraw();
-    log("B23: loading screen ready");
+    log("B24: loading screen ready");
     return true;
 }
 void loadingDraw(){
@@ -348,7 +348,7 @@ void loadingDraw(){
     glDisable(GL_BLEND);
     glDisable(GL_TEXTURE_2D);
     vglSwapBuffers(GL_FALSE);
-    char msg[80];std::snprintf(msg,sizeof(msg),"B23: loading frame dots=%u language=%u",dots+1,loadingLanguage);log(msg);
+    char msg[80];std::snprintf(msg,sizeof(msg),"B24: loading frame dots=%u language=%u",dots+1,loadingLanguage);log(msg);
 }
 void loadingEnd(){
     if(loadingBackground||loadingText){
@@ -364,7 +364,7 @@ void loadingEnd(){
     glMatrixMode(GL_MODELVIEW);glLoadIdentity();
     glColor4f(1,1,1,1);
     glEnable(GL_DEPTH_TEST);
-    log("B23: loading resources released");
+    log("B24: loading resources released");
 }
 
 bool start(){
@@ -378,14 +378,14 @@ bool start(){
     }
     sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG_WIDE);
     sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT,SCE_TOUCH_SAMPLING_STATE_START);
-    log("B23: entering vitaGL init (8 MiB legacy pool)");
+    log("B24: entering vitaGL init (8 MiB legacy pool)");
     vglInitExtended(8*1024*1024,960,544,32*1024*1024,SCE_GXM_MULTISAMPLE_NONE);
-    log("B23: vitaGL init returned");
+    log("B24: vitaGL init returned");
     const bool ok=glGetString(GL_VERSION)!=nullptr;
     log(ok?"vitaGL context ready":"vitaGL context unavailable");
     if (!ok) return false;
     char buf[160];
-    snprintf(buf,sizeof(buf),"B23: vitaGL free RAM=%u VRAM=%u",
+    snprintf(buf,sizeof(buf),"B24: vitaGL free RAM=%u VRAM=%u",
              (unsigned)vglMemFree(VGL_MEM_RAM),(unsigned)vglMemFree(VGL_MEM_VRAM));
     log(buf);
     const GLenum infoKeys[]={GL_VENDOR,GL_RENDERER,GL_VERSION};
@@ -465,12 +465,12 @@ void menuRect(float x,float y,float w,float h,float r,float g,float b,float a){
     glDisable(GL_TEXTURE_2D);glColor4f(r,g,b,a);
     quad(x,y,w,h,0,0,1,1);
 }
-void menuText(float x,float y,const std::string& str,float scale=1.0f){
+void menuText(float x,float y,const std::string& str,float scale=1.0f,unsigned limit=65,float alpha=1.0f){
     glEnable(GL_TEXTURE_2D);glBindTexture(GL_TEXTURE_2D,menuFont);
-    glColor4f(0.96f,0.97f,1.0f,1.0f);
+    glColor4f(0.96f,0.97f,1.0f,alpha);
     glBegin(GL_TRIANGLES);
     unsigned count=0;
-    for(size_t i=0;i<str.size()&&count<65;++i,++count){
+    for(size_t i=0;i<str.size()&&count<limit;++i,++count){
         unsigned ch=(unsigned char)str[i];
         if(ch>=0xc2&&ch<=0xc3&&i+1<str.size()){
             ch=((ch&31)<<6)|((unsigned char)str[++i]&63);
@@ -490,26 +490,49 @@ void menuText(float x,float y,const std::string& str,float scale=1.0f){
     glDisable(GL_TEXTURE_2D);
 }
 }
-void menuDraw(const std::string& title,const std::vector<std::string>& rows,unsigned selected,const std::string& footer){
+void menuDraw(const std::string& title,const std::vector<std::string>& rows,unsigned selected,const std::string& footer,unsigned first){
     if(!menuFont)return;
     glViewport(0,0,960,544);
     glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,960,544,0,-1,1);
     glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();
     glDisable(GL_LIGHTING);glDisable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);glDisable(GL_CULL_FACE);
     glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
-    menuRect(0,0,960,544,0,0,0,0.62f);
-    menuRect(120,35,720,474,0.035f,0.061f,0.102f,0.95f);
-    menuText(152,54,title,1.45f);
-    menuRect(152,108,656,1,0.38f,0.47f,0.59f,0.7f);
+    menuRect(0,0,960,544,0.0f,0.0f,0.015f,0.50f);
+    menuRect(76,28,808,488,0.028f,0.045f,0.074f,0.97f);
+    menuRect(76,28,808,3,0.28f,0.64f,0.86f,1);
+    menuText(100,40,"CELESTIA",0.65f,20,0.68f);
+    menuText(100,65,title,1.20f,44);
+    menuRect(100,110,760,1,0.30f,0.43f,0.54f,0.55f);
     const unsigned maxRows=8;
-    const unsigned first=selected>=maxRows?selected-maxRows+1:0;
+    first=std::min(first,rows.size()>maxRows?unsigned(rows.size()-maxRows):0u);
     for(unsigned i=first;i<rows.size()&&i<first+maxRows;++i){
-        float y=120+42.0f*(i-first);
-        if(i==selected)menuRect(146,y,668,39,0.12f,0.29f,0.49f,1);
-        menuText(162,y+5,rows[i],1.0f);
+        const float y=120+42.0f*(i-first);
+        if(i==selected){
+            menuRect(92,y,744,39,0.11f,0.22f,0.34f,1);
+            menuRect(92,y,3,39,0.36f,0.74f,0.94f,1);
+        }else menuRect(100,y+40,724,1,0.22f,0.31f,0.41f,0.35f);
+        const auto split=rows[i].find(" | ");
+        if(split!=std::string::npos){
+            const auto label=rows[i].substr(0,split);
+            const auto detail=rows[i].substr(split+3);
+            menuText(112,y-1,label,0.94f,54);
+            std::string secondary=detail;
+            if(detail.size()&&detail[0]=='#')secondary="Catalog ID "+detail.substr(1);
+            else {const auto last=detail.rfind('/');if(last!=std::string::npos)secondary=detail.substr(0,last);}
+            menuText(114,y+21,secondary,0.56f,90,0.66f);
+        }else menuText(112,y+4,rows[i],0.93f,56);
+        if(i==selected)menuText(811,y+6,">",0.75f,1);
     }
-    menuRect(152,463,656,1,0.38f,0.47f,0.59f,0.7f);
-    menuText(152,477,footer,0.80f);
+    if(rows.size()>maxRows){
+        const float height=std::max(18.0f,336.0f*maxRows/rows.size());
+        const float top=120+(336-height)*first/(rows.size()-maxRows);
+        menuRect(851,120,5,336,0.18f,0.25f,0.34f,1);
+        menuRect(848,top,11,height,0.42f,0.70f,0.86f,1);
+    }
+    menuRect(100,463,760,1,0.30f,0.43f,0.54f,0.55f);
+    char count[64];std::snprintf(count,sizeof(count),"%u / %u",rows.empty()?0:selected+1,(unsigned)rows.size());
+    menuText(100,478,footer,0.70f,67,0.85f);
+    menuText(760,478,count,0.68f,12,0.73f);
     glDisable(GL_BLEND);glDisable(GL_TEXTURE_2D);glDepthMask(GL_TRUE);glEnable(GL_DEPTH_TEST);
     glColor4f(1,1,1,1);
     glMatrixMode(GL_MODELVIEW);glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
