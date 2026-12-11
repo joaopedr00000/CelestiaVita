@@ -1204,6 +1204,114 @@ void reportRenderStages(unsigned frame){
         if n!=1:raise RuntimeError('Missing stage '+name)
     f.write_text(t)
 
+# B19: model-owned immutable index cache. The lifetime follows the primitive
+# group, and remapping invalidates it; no address-keyed cache survives eviction.
+f=root/'src/celengine/mesh.h'
+t=f.read_text()
+if 'vitaIndices16' not in t:
+    anchor='        uint32 nIndices;'
+    assert anchor in t
+    t=t.replace(anchor,anchor+'''
+        mutable std::vector<unsigned short> vitaIndices16;
+        mutable bool vitaIndicesChecked=false;
+''',1)
+    f.write_text(t)
+f=root/'src/celengine/mesh.cpp'
+t=f.read_text()
+if 'Vita B19 remap invalidation' not in t:
+    anchor='            group->indices[i] = indexMap[group->indices[i]];'
+    assert anchor in t
+    # Clear once before remapping each group, rather than once per index.
+    start=t.rfind('PrimitiveGroup* group = *iter;',0,t.index(anchor))
+    assert start>=0
+    end=start+len('PrimitiveGroup* group = *iter;')
+    t=t[:end]+'''
+        group->vitaIndicesChecked=false; // Vita B19 remap invalidation
+        group->vitaIndices16.clear();'''+t[end:]
+    f.write_text(t)
+f=root/'src/celengine/rendcontext.cpp'
+t=f.read_text()
+if 'Vita B19 model cache' not in t:
+    start=t.index('            bool narrow=group.indices')
+    end=t.index('            }else if(group.indices&&group.nIndices){',start)
+    old=t[start:end]
+    mode=re.search(r'glDrawElements\(([^,]+),group.nIndices,GL_UNSIGNED_SHORT,indices16.data\(\)\);',old)
+    assert mode
+    t=t[:start]+'''            // Vita B19 model cache: build once for each primitive group.
+            if(!group.vitaIndicesChecked){
+                group.vitaIndicesChecked=true;
+                bool narrow=group.indices!=NULL&&group.nIndices>0;
+                for(unsigned i=0;narrow&&i<group.nIndices;++i)
+                    narrow=group.indices[i]<=65535u;
+                if(narrow&&group.nIndices<=1048576u){
+                    group.vitaIndices16.resize(group.nIndices);
+                    for(unsigned i=0;i<group.nIndices;++i)
+                        group.vitaIndices16[i]=static_cast<unsigned short>(group.indices[i]);
+                    ++vita::modelBuilds;
+                }
+            }
+            if(!group.vitaIndices16.empty()){
+                ++vita::modelDraws;vita::modelIndexCount+=group.nIndices;
+                glDrawElements('''+mode.group(1)+''',group.nIndices,GL_UNSIGNED_SHORT,group.vitaIndices16.data());
+'''+t[end:]
+    t='''#include <cstdio>
+namespace vita {
+void log(const char*);
+unsigned modelBuilds=0,modelDraws=0;
+unsigned long long modelIndexCount=0;
+void reportModels(unsigned frame){
+    if(modelDraws||modelBuilds){
+        char msg[160];std::snprintf(msg,sizeof(msg),"MODEL_STATS frames=%u draws=%u builds=%u indices=%llu",frame,modelDraws,modelBuilds,modelIndexCount);log(msg);
+    }
+    modelBuilds=modelDraws=0;modelIndexCount=0;
+}
+}
+'''+t
+    f.write_text(t)
+
+# B19: experiment only. Merge contiguous partitions when their combined
+# far/near ratio is small. Never skip a partition containing an orbit/label.
+f=root/'src/celengine/render.cpp'
+t=f.read_text()
+if 'Vita B19 coalesce' not in t:
+    anchor='        vector<Annotation>::iterator annotation = depthSortedAnnotations.begin();'
+    assert anchor in t
+    t=t.replace(anchor,'''        // Vita B19 coalesce: opt-in until visual regression on real hardware.
+        if(vita::depthMergeEnabled()&&depthPartitions.size()>1){
+            const unsigned before=depthPartitions.size();
+            for(unsigned p=1;p<depthPartitions.size();){
+                auto& left=depthPartitions[p-1];
+                const auto& right=depthPartitions[p];
+                const float boundary=std::max(1.0e-9f,std::fabs(left.nearZ));
+                if(std::fabs(left.nearZ-right.farZ)<=boundary*1.0e-5f
+                   &&right.nearZ<0.0f&&left.farZ/right.nearZ<=64.0f){
+                    left.nearZ=right.nearZ;
+                    depthPartitions.erase(depthPartitions.begin()+p);
+                }else ++p;
+            }
+            nIntervals=depthPartitions.size();
+            for(int p=0;p<nIntervals;++p)depthPartitions[p].index=p;
+            if(vita::traceRender()&&before!=(unsigned)nIntervals){
+                char msg[96];std::snprintf(msg,sizeof(msg),"DEPTH_MERGE before=%u after=%d",before,nIntervals);vita::log(msg);
+            }
+        }
+'''+anchor,1)
+    t='namespace vita { bool depthMergeEnabled(); }\n'+t
+    f.write_text(t)
+
+# B19: DDS base level remains the default until hardware mip validation.
+# The complete offline mip chain is packaged for opt-in A/B trials.
+f=root/'src/celengine/texture.cpp'
+t=f.read_text()
+if 'Vita B19 mip trial' not in t:
+    anchor='    const auto vitaUploadStart=sceKernelGetProcessTimeWide();'
+    assert anchor in t
+    t=t.replace(anchor,'''    // Vita B19 mip trial: use precomputed levels only when requested.
+    if(img->isCompressed()&&img->getMipLevelCount()>1&&!vita::offlineMipsEnabled())mipMode=Texture::NoMipMaps;
+'''+anchor,1)
+    t='namespace vita { bool offlineMipsEnabled(); }\n'+t
+    f.write_text(t)
+
 # B14 engine HUD translation.
 f=root/'src/celutil/util.h'
 t=f.read_text()
