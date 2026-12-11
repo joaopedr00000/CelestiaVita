@@ -33,6 +33,7 @@ void diagnosticFrame(unsigned frame);
 void glCheckpoint(const char* phase);
 bool traceRender();
 void logMemory();
+bool preloadBudgetAvailable();
 bool startStarWorkers(bool allowFourth);
 void stopStarWorkers();
 }
