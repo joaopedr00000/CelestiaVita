@@ -317,7 +317,7 @@ if 'Vita parallel ranges' not in s:
 #include <cstdio>
 #include <functional>
 #include "neon_lab.h"
-namespace vita { bool parallelStarJobs(void(*)(void*,unsigned),void*,unsigned); void log(const char*); }
+namespace vita { bool parallelStarJobs(void(*)(void*,unsigned),void*,unsigned); unsigned starJobGranularity(); void log(const char*); }
 template<> void StarOctree::processVisibleObjects(StarHandler&, const Point3f&, const Planef*, float, float) const;
 namespace {
 struct VitaVisibleStar { const Star* star; float distance,mag; };
@@ -408,6 +408,8 @@ void vitaStarTask(void* ctx,unsigned i) {
         ++cacheMisses;q.cacheValid=false;
         q.position=obsPosition;q.planes=frustumPlanes;q.limit=limitingFactor;
         q.jobs.clear();
+        const unsigned grain=vita::starJobGranularity();
+        const unsigned splitDepth=grain==64?16u:grain==128?15u:14u;
         std::function<void(const StarOctree*,float,unsigned)> plan;
         plan=[&](const StarOctree* node,float extent,unsigned depth){
             for(unsigned i=0;i<5;++i){
@@ -417,13 +419,13 @@ void vitaStarTask(void* ctx,unsigned i) {
             }
             // Beyond the coarse upper levels, dispatch complete branches.
             // Leaf arrays are still split so a dense leaf cannot monopolize one core.
-            if(depth>=14&&node->_children!=NULL&&node->nObjects<=256){
+            if(depth>=splitDepth&&node->_children!=NULL&&node->nObjects<=grain){
                 q.jobs.push_back(VitaStarJob{node,NULL,0,extent,0});return;
             }
             const float minDistance=(obsPosition-node->cellCenterPos).length()-extent*StarOctree::SQRT3;
             const float dimmest=minDistance>0?astro::appToAbsMag(limitingFactor,minDistance):1000;
-            for(unsigned i=0;i<node->nObjects;i+=256){
-                const unsigned count=std::min(256u,node->nObjects-i);
+            for(unsigned i=0;i<node->nObjects;i+=grain){
+                const unsigned count=std::min(grain,node->nObjects-i);
                 q.jobs.push_back(VitaStarJob{NULL,node->_firstObject+i,count,extent,dimmest});
             }
             if(node->_children!=NULL&&(minDistance<=0||astro::absToAppMag(node->exclusionFactor,minDistance)<=limitingFactor))
