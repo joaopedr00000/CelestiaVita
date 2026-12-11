@@ -155,6 +155,9 @@ if [[ "$lab" == 1 ]]; then
   test -s "$vitafs/ux0/app/CELV00001/eboot.bin"
   for boot in 1 2; do
     rm -f "$native_dir/port.log"
+    if [[ "$(basename "$vpk")" == *0.20-test* ]]; then
+      printf "OLD B18 sentinel boot %s\n" "$boot" > "$native_dir/port.log"
+    fi
     "$emu" --frontend sdl --backend-renderer Vulkan --installed-path CELV00001 > "$report/normal-boot-$boot-emulator.log" 2>&1 &
     pid=$!
     for i in $(seq 1 180); do
@@ -202,18 +205,22 @@ if [[ "$lab" == 1 ]]; then
       grep -q '^=== Celestia Vita B20 startup ===' "$native_dir/port.log"
       session_path="$(sed -n 's/^LOG_SESSION build=B20 file=ux0:data\/CelestiaVita\/\([^ ]*\) .*/\1/p' "$native_dir/port.log" | head -1)"
       [[ "$session_path" == B20-*.log && -s "$native_dir/$session_path" ]]
-      kill -STOP "$pid"
-      if ! cmp -s "$native_dir/port.log" "$native_dir/$session_path"; then
-        kill -CONT "$pid"
-        echo "FAIL: session log and mirror differ"; exit 1
-      fi
-      cp "$native_dir/$session_path" "$report/normal-boot-$boot-session.log"
+      # Do not freeze the emulator halfway through writing the two sinks.
+      matched=0
+      for attempt in $(seq 1 20); do
+        cp "$native_dir/port.log" "$report/normal-boot-$boot-mirror.log"
+        cp "$native_dir/$session_path" "$report/normal-boot-$boot-session.log"
+        if cmp -s "$report/normal-boot-$boot-mirror.log" "$report/normal-boot-$boot-session.log"; then matched=1; break; fi
+        sleep 0.2
+      done
+      [[ "$matched" == 1 ]] || { echo "FAIL: session log and mirror differ"; exit 1; }
+      grep -q "^OLD B18 sentinel boot $boot$" "$native_dir/port-prev.log"
+      ! grep -q "OLD B18 sentinel" "$report/normal-boot-$boot-session.log"
       echo "$session_path" > "$report/normal-boot-$boot-session-name.txt"
       if [[ "$boot" == 2 ]]; then
         ! cmp -s "$report/normal-boot-1-session-name.txt" "$report/normal-boot-2-session-name.txt"
       fi
-      kill -CONT "$pid"
-      echo "PASS: fresh unique B20 session and matching mirror"
+      echo "PASS: stale log rotated, fresh unique B20 session and matching mirror"
     fi
     cp "$native_dir/port.log" "$report/normal-boot-$boot-port.log"
     kill "$pid" 2>/dev/null || true
