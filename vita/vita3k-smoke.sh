@@ -286,7 +286,9 @@ if [[ "$lab" == 1 ]]; then
     grep -Eq '^MODEL_(GROUP_)?BATCH ' "$log"
     grep -q '^HUBBLE_MODEL offline' "$log"
     grep -q '^HUBBLE_GEOMETRY vertices=22177 primitives=23959 materials=20' "$log"
-    grep -q '^HUBBLE_GROUPS count=20
+    grep -q '^HUBBLE_GROUPS count=20$' "$log"
+    grep -q '^HUBBLE_DRAW_STATS ' "$log"
+    grep -q '^PERF_TAIL ' "$log"
     grep -q '^MODEL_STATS ' "$log"
     ! grep -q '^MODEL_DRAW ' "$log"
     grep -q '^LAB MENU snapshot ' "$log"
