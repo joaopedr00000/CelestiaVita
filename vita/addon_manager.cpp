@@ -6,6 +6,7 @@
 #include <curl/curl.h>
 #include <zip.h>
 #include <openssl/evp.h>
+#include <openssl/ssl.h>
 #include <psp2/net/net.h>
 #include <psp2/net/netctl.h>
 #include <psp2/sysmodule.h>
@@ -49,6 +50,7 @@ struct Net {
         if(sceNetInit(&p)<0)return;net=true;
         if(sceNetCtlInit()<0)return;ctl=true;
         curl=curl_global_init(CURL_GLOBAL_DEFAULT)==CURLE_OK;
+        if(curl){const auto* version=curl_version_info(CURLVERSION_NOW);log((std::string("ADDON TLS backend: ")+(version&&version->ssl_version?version->ssl_version:"unavailable")).c_str());}
     }
     ~Net(){if(curl)curl_global_cleanup();if(ctl)sceNetCtlTerm();if(net)sceNetTerm();std::free(mem);}
 };
@@ -65,7 +67,7 @@ size_t receive(char* p,size_t size,size_t count,void* opaque){
 int progress(void* opaque,curl_off_t total,curl_off_t now,curl_off_t,curl_off_t){
     auto& s=*static_cast<Sink*>(opaque);if(total>0&&total<=s.limit)s.total->store(static_cast<unsigned>(total));
     if(total>s.limit||now>s.limit||s.cancel->load())return 1;
-    sceKernelPowerTick(0);return 0;
+    sceKernelPowerTick(SCE_KERNEL_POWER_TICK_DISABLE_AUTO_SUSPEND);return 0;
 }
 void get(const std::string& url,Sink& s){
     if(url.compare(0,8,"https://")!=0)throw std::runtime_error("HTTPS required");
@@ -74,6 +76,8 @@ void get(const std::string& url,Sink& s){
     curl_easy_setopt(c,CURLOPT_PROTOCOLS,static_cast<long>(CURLPROTO_HTTPS));
     curl_easy_setopt(c,CURLOPT_REDIR_PROTOCOLS,static_cast<long>(CURLPROTO_HTTPS));
     curl_easy_setopt(c,CURLOPT_FOLLOWLOCATION,1L);curl_easy_setopt(c,CURLOPT_MAXREDIRS,4L);
+    // Negotiate TLS 1.3 when offered; allow TLS 1.2 only for compatible servers.
+    if(curl_easy_setopt(c,CURLOPT_SSLVERSION,static_cast<long>(CURL_SSLVERSION_TLSv1_2|CURL_SSLVERSION_MAX_TLSv1_3))!=CURLE_OK){curl_easy_cleanup(c);throw std::runtime_error("TLS configuration failed");}
     curl_easy_setopt(c,CURLOPT_SSL_VERIFYPEER,1L);curl_easy_setopt(c,CURLOPT_SSL_VERIFYHOST,2L);
     curl_easy_setopt(c,CURLOPT_CAINFO,"app0:loading/cacert.pem");
     curl_easy_setopt(c,CURLOPT_USERAGENT,"CelestiaVita/0.29");
@@ -81,7 +85,10 @@ void get(const std::string& url,Sink& s){
     curl_easy_setopt(c,CURLOPT_LOW_SPEED_LIMIT,128L);curl_easy_setopt(c,CURLOPT_LOW_SPEED_TIME,25L);
     curl_easy_setopt(c,CURLOPT_WRITEFUNCTION,receive);curl_easy_setopt(c,CURLOPT_WRITEDATA,&s);
     curl_easy_setopt(c,CURLOPT_NOPROGRESS,0L);curl_easy_setopt(c,CURLOPT_XFERINFOFUNCTION,progress);curl_easy_setopt(c,CURLOPT_XFERINFODATA,&s);
-    CURLcode rc=curl_easy_perform(c);long code=0;curl_easy_getinfo(c,CURLINFO_RESPONSE_CODE,&code);curl_easy_cleanup(c);
+    CURLcode rc=curl_easy_perform(c);long code=0;curl_easy_getinfo(c,CURLINFO_RESPONSE_CODE,&code);
+    struct curl_tlssessioninfo* tls=nullptr;
+    if(curl_easy_getinfo(c,CURLINFO_TLS_SSL_PTR,&tls)==CURLE_OK&&tls&&tls->backend==CURLSSLBACKEND_OPENSSL&&tls->internals){const char* protocol=SSL_get_version(static_cast<SSL*>(tls->internals));if(protocol)log((std::string("ADDON TLS negotiated: ")+protocol).c_str());}
+    curl_easy_cleanup(c);
     if(rc!=CURLE_OK||code<200||code>=300||s.count==0)throw std::runtime_error(s.cancel->load()?"Cancelled":std::string("HTTP error ")+std::to_string(code)+" / "+curl_easy_strerror(rc));
 }
 std::string field(const picojson::object& o,const char* key){
