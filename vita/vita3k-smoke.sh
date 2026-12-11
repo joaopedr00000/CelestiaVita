@@ -10,7 +10,7 @@ export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe SDL_AUDIODRIVER=dummy QT_
 pid=""
 cleanup() {
   if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi
-  find "$work" -type f \( -iname 'Vita3K.log' -o -name port.log -o -name port-prev.log \) -exec cp {} "$report/" \; || true
+  find "$work" -type f \( -iname 'Vita3K.log' -o -name port.log -o -name port-prev.log -o -name 'B20-*.log' \) -exec cp {} "$report/" \; || true
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -100,7 +100,7 @@ test -n "$vs"
 vitafs="$(dirname "$vs")"
 native_dir="$vitafs/ux0/data/CelestiaVita"
 mkdir -p "$native_dir"
-if [[ "$(basename "$vpk")" == *0.3-test* || "$(basename "$vpk")" == *0.[456789]-test* || "$(basename "$vpk")" == *0.1[0-9]-test* ]]; then
+if [[ "$(basename "$vpk")" == *0.3-test* || "$(basename "$vpk")" == *0.[456789]-test* || "$(basename "$vpk")" == *0.[12][0-9]-test* ]]; then
   lab=1
   touch "$native_dir/lab.cpu"
   "$emu" --frontend sdl --backend-renderer Vulkan "$vpk" > "$report/cpu-emulator.log" 2>&1 &
@@ -121,7 +121,7 @@ if [[ "$(basename "$vpk")" == *0.3-test* || "$(basename "$vpk")" == *0.[456789]-
   test "$(grep -c "LAB PASS catalog" "$report/cpu-port.log")" -eq 11
   grep -q 'LAB PASS time controls' "$report/cpu-port.log"
   grep -q 'LAB PASS Moon' "$report/cpu-port.log"
-  if [[ "$(basename "$vpk")" == *0.[456789]-test* || "$(basename "$vpk")" == *0.1[0-9]-test* ]]; then
+  if [[ "$(basename "$vpk")" == *0.[456789]-test* || "$(basename "$vpk")" == *0.[12][0-9]-test* ]]; then
     grep -q "LAB PASS packaged stellar catalog count" "$report/cpu-port.log"
     test "$(grep -c "^LAB PASS object " "$report/cpu-port.log")" -eq 8
   fi
@@ -170,12 +170,12 @@ if [[ "$lab" == 1 ]]; then
       tail -n 80 "$report/normal-boot-$boot-emulator.log"
       echo "FAIL: normal installed-app boot $boot"; exit 1
     fi
-    if [[ "$(basename "$vpk")" == *0.[56789]-test* || "$(basename "$vpk")" == *0.1[0-9]-test* ]]; then
-      grep -Eq 'B(0[56789]|1[0-9]): loading screen ready' "$native_dir/port.log"
-      grep -Eq 'B(0[56789]|1[0-9]): simulation worker joined' "$native_dir/port.log"
-      grep -Eq 'B(0[56789]|1[0-9]): loading resources released' "$native_dir/port.log"
-      ! grep -Eq 'B(0[56789]|1[0-9]): loading artwork unavailable' "$native_dir/port.log"
-      grep -Eq 'B(0[56789]|1[0-9]): loading frame dots=' "$native_dir/port.log"
+    if [[ "$(basename "$vpk")" == *0.[56789]-test* || "$(basename "$vpk")" == *0.[12][0-9]-test* ]]; then
+      grep -Eq 'B(0[56789]|[12][0-9]): loading screen ready' "$native_dir/port.log"
+      grep -Eq 'B(0[56789]|[12][0-9]): simulation worker joined' "$native_dir/port.log"
+      grep -Eq 'B(0[56789]|[12][0-9]): loading resources released' "$native_dir/port.log"
+      ! grep -Eq 'B(0[56789]|[12][0-9]): loading artwork unavailable' "$native_dir/port.log"
+      grep -Eq 'B(0[56789]|[12][0-9]): loading frame dots=' "$native_dir/port.log"
     fi
     before="$(grep -c '^HEARTBEAT' "$native_dir/port.log")"
     sleep 30
@@ -183,12 +183,12 @@ if [[ "$lab" == 1 ]]; then
     after="$(grep -c '^HEARTBEAT' "$native_dir/port.log")"
     [[ "$after" -gt "$before" ]]
     ! grep -Eq 'LAB FAIL|FATAL:|std::bad_alloc|unknown C\+\+ exception' "$native_dir/port.log"
-    if [[ "$(basename "$vpk")" == *0.[6789]-test* || "$(basename "$vpk")" == *0.1[0-9]-test* ]]; then
+    if [[ "$(basename "$vpk")" == *0.[6789]-test* || "$(basename "$vpk")" == *0.[12][0-9]-test* ]]; then
       grep -q 'CPUPOOL ready workers=' "$native_dir/port.log"
       grep -q 'CPUPOOL serial comparison PASS' "$native_dir/port.log"
       grep -q '^PERF frames=' "$native_dir/port.log"
       grep -q '^MEMORY frame=' "$native_dir/port.log"
-      if [[ "$(basename "$vpk")" == *0.[789]-test* || "$(basename "$vpk")" == *0.1[0-9]-test* ]]; then
+      if [[ "$(basename "$vpk")" == *0.[789]-test* || "$(basename "$vpk")" == *0.[12][0-9]-test* ]]; then
         grep -q '^PACER target_fps=30 budget_us=33334' "$native_dir/port.log"
         grep -q '^PACER frames=' "$native_dir/port.log"
         awk '/^PERF frames=/ {for(i=1;i<=NF;i++) if($i ~ /^fps=/){split($i,a,"="); if(a[2]+0>30.05)bad=1; n++}} END{exit (bad || !n)}' "$native_dir/port.log"
@@ -197,6 +197,24 @@ if [[ "$lab" == 1 ]]; then
       ! grep -q 'CPUPOOL serial comparison FAIL' "$native_dir/port.log"
     fi
     import -window root "$report/normal-boot-$boot.png"
+    if [[ "$(basename "$vpk")" == *0.20-test* ]]; then
+      grep -q '^LOG_SESSION build=B20 file=' "$native_dir/port.log"
+      grep -q '^=== Celestia Vita B20 startup ===' "$native_dir/port.log"
+      session_path="$(sed -n 's/^LOG_SESSION build=B20 file=ux0:data\/CelestiaVita\/\([^ ]*\) .*/\1/p' "$native_dir/port.log" | head -1)"
+      [[ "$session_path" == B20-*.log && -s "$native_dir/$session_path" ]]
+      kill -STOP "$pid"
+      if ! cmp -s "$native_dir/port.log" "$native_dir/$session_path"; then
+        kill -CONT "$pid"
+        echo "FAIL: session log and mirror differ"; exit 1
+      fi
+      cp "$native_dir/$session_path" "$report/normal-boot-$boot-session.log"
+      echo "$session_path" > "$report/normal-boot-$boot-session-name.txt"
+      if [[ "$boot" == 2 ]]; then
+        ! cmp -s "$report/normal-boot-1-session-name.txt" "$report/normal-boot-2-session-name.txt"
+      fi
+      kill -CONT "$pid"
+      echo "PASS: fresh unique B20 session and matching mirror"
+    fi
     cp "$native_dir/port.log" "$report/normal-boot-$boot-port.log"
     kill "$pid" 2>/dev/null || true
     wait "$pid" 2>/dev/null || true
@@ -228,7 +246,7 @@ if [[ "$lab" == 1 ]]; then
   done
   grep -q "LAB PASS all planet journeys" "$log"
   test "$(grep -c "LAB PASS catalog" "$log")" -eq 11
-  if [[ "$(basename "$vpk")" == *0.[456789]-test* || "$(basename "$vpk")" == *0.1[0-9]-test* ]]; then
+  if [[ "$(basename "$vpk")" == *0.[456789]-test* || "$(basename "$vpk")" == *0.[12][0-9]-test* ]]; then
     test "$(grep -c "^LAB PASS navigation$" "$log")" -eq 22
     grep -Eq "CACHE reclaimed=[1-9][0-9]*" "$log"
   else
@@ -240,7 +258,7 @@ if [[ "$lab" == 1 ]]; then
   grep -q '^CPUPOOL_WAIT ' "$log"
   grep -q '^TEXTURE_TIMING ' "$log"
   grep -q '^RENDER_STAGE ' "$log"
-  if [[ "$(basename "$vpk")" == *0.19-test* ]]; then
+  if [[ "$(basename "$vpk")" == *0.19-test* || "$(basename "$vpk")" == *0.20-test* ]]; then
     grep -q '^CPUPOOL_WAKE ' "$log"
     grep -q '^MODEL_STATS ' "$log"
     ! grep -q '^MODEL_DRAW ' "$log"
@@ -249,22 +267,22 @@ if [[ "$lab" == 1 ]]; then
   fi
   grep -q "^LAB navigation Sol/Earth/ISS " "$log"
   grep -q "^LAB navigation Sol/Neptune/Larissa " "$log"
-  if [[ "$(basename "$vpk")" == *0.[456789]-test* || "$(basename "$vpk")" == *0.1[0-9]-test* ]]; then
+  if [[ "$(basename "$vpk")" == *0.[456789]-test* || "$(basename "$vpk")" == *0.[12][0-9]-test* ]]; then
     grep -q "LAB PASS packaged stellar catalog count" "$log"
     test "$(grep -c "^LAB PASS object " "$log")" -eq 8
   fi
-  if [[ "$(basename "$vpk")" == *0.[89]-test* || "$(basename "$vpk")" == *0.1[0-9]-test* ]]; then
+  if [[ "$(basename "$vpk")" == *0.[89]-test* || "$(basename "$vpk")" == *0.[12][0-9]-test* ]]; then
     grep -q "LAB PASS pause menu state" "$log"
     grep -q "LAB PASS right stick zoom" "$log"
     grep -q "^STAR_GLOW BuildGaussianGlareTexture RGBA8 no_mips" "$log"
-    if [[ "$(basename "$vpk")" == *0.9-test* || "$(basename "$vpk")" == *0.1[0-9]-test* ]]; then
+    if [[ "$(basename "$vpk")" == *0.9-test* || "$(basename "$vpk")" == *0.[12][0-9]-test* ]]; then
       grep -q "^NEON validation PASS" "$log"
       grep -q "^NEON bench " "$log"
     fi
   fi
   grep -q "LAB PASS time controls" "$log"
   import -window root "$report/last-planet.png"
-  if [[ "$(basename "$vpk")" == *0.1[1-9]-test* ]]; then
+  if [[ "$(basename "$vpk")" == *0.[12][0-9]-test* ]]; then
     names=(milky-way andromeda m13 m44 m45 return-earth)
     for idx in 0 1 2 3 4 5; do
       ready=0
@@ -290,12 +308,12 @@ if [[ "$lab" == 1 ]]; then
     test "$(grep -c '^LAB PASS DSO index=' "$log")" -eq 6
     grep -q '^DSO_CATALOG loaded=.*milky_way=1' "$log"
     grep -q '^NAV selected Via lactea' "$log"
-    if [[ "$(basename "$vpk")" == *0.1[3-9]-test* ]]; then
+    if [[ "$(basename "$vpk")" == *0.[12][0-9]-test* ]]; then
       grep -q "^LAB PASS real time synchronization" "$log"
       grep -q "^LAB PASS illuminated tracking" "$log"
-      if [[ "$(basename "$vpk")" == *0.1[4-9]-test* ]]; then grep -q "^LAB PASS omitted star archive lookup" "$log"; fi
+      if [[ "$(basename "$vpk")" == *0.[12][0-9]-test* ]]; then grep -q "^LAB PASS omitted star archive lookup" "$log"; fi
     fi
-    if [[ "$(basename "$vpk")" == *0.1[2-9]-test* ]]; then
+    if [[ "$(basename "$vpk")" == *0.[12][0-9]-test* ]]; then
       awk '/^SPHERE_BATCH / {for(i=1;i<=NF;i++){split($i,a,"=");if(a[1]=="old_draws")old+=a[2];if(a[1]=="actual_draws")actual+=a[2]}} END{exit !(actual>0 && actual<old)}' "$log"
     fi
     ! grep -Eq 'GL_ERROR|LAB FAIL|FATAL:|std::bad_alloc|unknown C\+\+ exception|CPUPOOL serial comparison FAIL' "$log"
