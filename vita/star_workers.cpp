@@ -21,16 +21,18 @@ struct Pool {
     void* context=nullptr;
     unsigned jobs=0;
     unsigned counts[4]={},cpu[4]={},sum[4]={};
-    uint64_t elapsed[4]={},sums[4]={};
+    uint64_t elapsed[4]={},sums[4]={},wakeDelay[4]={},wakePeak[4]={};
+    uint64_t dispatchTime=0;
     uint64_t waitSum=0,waitPeak=0,wallSum=0; unsigned windowBatches=0;
     unsigned batches=0;
 } pool;
 void consume(unsigned lane){
     const uint64_t start=sceKernelGetProcessTimeWide();
+    pool.wakeDelay[lane]=start-pool.dispatchTime;
     pool.cpu[lane]=unsigned(sceKernelGetCpuId());
     pool.counts[lane]=0;
     try {
-        if(lane<pool.jobs){pool.task(pool.context,lane);++pool.counts[lane];}
+        // Every job comes from the same queue. A delayed worker no longer owns a reserved task.
         for(;;){
             unsigned i=pool.next.fetch_add(1,std::memory_order_relaxed);
             if(i>=pool.jobs)break;
@@ -120,7 +122,8 @@ bool parallelStarJobs(Task task,void* context,unsigned jobs){
     const uint64_t batchStart=sceKernelGetProcessTimeWide();
     pool.task=task;pool.context=context;pool.jobs=jobs;
     pool.failed.store(false,std::memory_order_relaxed);
-    pool.next.store(pool.workers+1,std::memory_order_relaxed);
+    pool.next.store(0,std::memory_order_relaxed);
+    pool.dispatchTime=sceKernelGetProcessTimeWide();
     for(unsigned i=0;i<pool.workers;++i)pool.completed[i].store(false,std::memory_order_relaxed);
     pool.epoch.fetch_add(1,std::memory_order_release);
     for(unsigned i=0;i<pool.workers;++i)sceKernelSignalSema(pool.wake[i],1);
@@ -135,10 +138,12 @@ bool parallelStarJobs(Task task,void* context,unsigned jobs){
     pool.waitSum+=waitUs;pool.wallSum+=batchEnd-batchStart;++pool.windowBatches;
     if(waitUs>pool.waitPeak)pool.waitPeak=waitUs;
     ++pool.batches;
-    for(unsigned i=0;i<=pool.workers;++i){pool.sum[i]+=pool.counts[i];pool.sums[i]+=pool.elapsed[i];}
+    for(unsigned i=0;i<=pool.workers;++i){pool.sum[i]+=pool.counts[i];pool.sums[i]+=pool.elapsed[i];if(pool.wakeDelay[i]>pool.wakePeak[i])pool.wakePeak[i]=pool.wakeDelay[i];}
     if(pool.batches==1||pool.batches%60==0){
         char msg[320];std::snprintf(msg,sizeof(msg),"CPUPOOL batches=%u lanes=%u cores=%u,%u,%u,%u jobs=%u,%u,%u,%u work_us=%llu,%llu,%llu,%llu",pool.batches,pool.workers+1,pool.cpu[0],pool.cpu[1],pool.cpu[2],pool.cpu[3],pool.sum[0],pool.sum[1],pool.sum[2],pool.sum[3],(unsigned long long)pool.sums[0],(unsigned long long)pool.sums[1],(unsigned long long)pool.sums[2],(unsigned long long)pool.sums[3]);log(msg);
         std::snprintf(msg,sizeof(msg),"CPUPOOL_WAIT batches=%u count=%u wait_avg_us=%llu wait_peak_us=%llu wall_avg_us=%llu",pool.batches,pool.windowBatches,(unsigned long long)(pool.waitSum/pool.windowBatches),(unsigned long long)pool.waitPeak,(unsigned long long)(pool.wallSum/pool.windowBatches));log(msg);
+        std::snprintf(msg,sizeof(msg),"CPUPOOL_WAKE batches=%u peak_us=%llu,%llu,%llu,%llu",pool.batches,(unsigned long long)pool.wakePeak[0],(unsigned long long)pool.wakePeak[1],(unsigned long long)pool.wakePeak[2],(unsigned long long)pool.wakePeak[3]);log(msg);
+        for(unsigned i=0;i<4;++i)pool.wakePeak[i]=0;
         pool.waitSum=pool.waitPeak=pool.wallSum=0;pool.windowBatches=0;
         for(unsigned i=0;i<4;++i){pool.sum[i]=0;pool.sums[i]=0;}
     }
