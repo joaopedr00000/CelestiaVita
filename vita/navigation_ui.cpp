@@ -554,7 +554,7 @@ void NavigationUI::keepRowVisible(unsigned count){
 }
 bool NavigationUI::handle(const Input& raw,const Input& oldRaw,uint64_t t,float dt){
     inputTime=t;Input n=raw,o=oldRaw;
-    if(addon.busy()){auto job=addon.job();if(addon.poll()){if(addon.ok()){if(job==AddonManager::Catalog)open(AddonStore);else if(job==AddonManager::Metadata)open(AddonDetail);else open(AddonRestart);}else{addonStatus=addon.error();open(AddonStore);}}}
+    if(addon.busy()){auto job=addon.job();if(addon.poll()){if(addon.ok()){if(job==AddonManager::Catalog)open(AddonStore);else if(job==AddonManager::Metadata)open(AddonDetail);else{open(AddonRestart);row=1;}}else{addonStatus=addon.error();open(AddonStore);}}}
     if(imeActive){pollSearch();return true;}
     if(page==Capture){const uint32_t p=raw.buttons&~oldRaw.buttons;if(p&Start){open(Remap);return true;}for(unsigned i=0;i<11;++i)if(p&bindings[i]){std::swap(bindings[i],bindings[remapIndex]);savePrefs();open(Remap);row=remapIndex;return true;}return true;}
     if(page==None){n.buttons=mapped(raw.buttons);o.buttons=mapped(oldRaw.buttons);}

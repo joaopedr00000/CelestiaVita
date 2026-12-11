@@ -71,8 +71,8 @@ void get(const std::string& url,Sink& s){
     if(url.compare(0,8,"https://")!=0)throw std::runtime_error("HTTPS required");
     CURL* c=curl_easy_init();if(!c)throw std::runtime_error("HTTP init failed");
     curl_easy_setopt(c,CURLOPT_URL,url.c_str());
-    curl_easy_setopt(c,CURLOPT_PROTOCOLS,CURLPROTO_HTTPS);
-    curl_easy_setopt(c,CURLOPT_REDIR_PROTOCOLS,CURLPROTO_HTTPS);
+    curl_easy_setopt(c,CURLOPT_PROTOCOLS,static_cast<long>(CURLPROTO_HTTPS));
+    curl_easy_setopt(c,CURLOPT_REDIR_PROTOCOLS,static_cast<long>(CURLPROTO_HTTPS));
     curl_easy_setopt(c,CURLOPT_FOLLOWLOCATION,1L);curl_easy_setopt(c,CURLOPT_MAXREDIRS,4L);
     curl_easy_setopt(c,CURLOPT_SSL_VERIFYPEER,1L);curl_easy_setopt(c,CURLOPT_SSL_VERIFYHOST,2L);
     curl_easy_setopt(c,CURLOPT_CAINFO,"app0:loading/cacert.pem");
@@ -99,6 +99,7 @@ std::vector<AddonEntry> parseCatalog(const std::string& html){
         at+=5;if(at>=html.size()||(html[at]!='\''&&html[at]!='\"'))continue;
         char q=html[at++];auto end=html.find(q,at);if(end==std::string::npos)break;
         std::string link=html.substr(at,end-at);at=end+1;
+        if(link.compare(0,10,"resources/")==0||link.compare(0,6,"addon?")==0)link="/"+link;
         if(link.find("/resources/item")==std::string::npos&&link.find("/addon?")==std::string::npos)continue;
         auto id=addonIdFrom(link.compare(0,8,"https://")==0?link:"https://celestia.mobi"+link);if(id.empty())continue;
         auto key=lower(id);if(!seen.insert(key).second)continue;

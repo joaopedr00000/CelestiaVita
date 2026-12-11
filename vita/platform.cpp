@@ -531,7 +531,6 @@ void menuDraw(const std::string& title,const std::vector<std::string>& rows,unsi
         iconDraw(31,480,168,46);
         const float scale=std::min(1.0f,680.0f/(13.3f*std::max<size_t>(1,title.size())));
         menuText(140,215,title,scale,90);
-        for(unsigned i=0;i<2&&i<rows.size();++i){float y=120+42*i; /* hit geometry follows standard menu below, use dedicated rows at 288/330 */ (void)y;}
         for(unsigned i=0;i<2&&i<rows.size();++i){float x=145+350*i;rounded(x,298,320,54,25,i==selected?0.35f:0.17f,i==selected?0.50f:0.18f,i==selected?0.96f:0.20f,1);menuText(x+22,307,rows[i],1.0f,20);}
     }else if(style==3){
         menuRect(0,0,960,544,0,0,0,0.35f);

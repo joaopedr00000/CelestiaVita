@@ -11,7 +11,7 @@ inline bool addonIdValid(const std::string& s) {
 }
 inline std::string addonIdFrom(const std::string& s) {
     if(addonIdValid(s))return s;
-    if(s.compare(0,12,"celaddon://")!=0&&s.compare(0,21,"https://celestia.mobi/")!=0)return {};
+    if(s.compare(0,11,"celaddon://")!=0&&s.compare(0,22,"https://celestia.mobi/")!=0)return {};
     for(size_t i=0;i+36<=s.size();++i)if(addonIdValid(s.substr(i,36)))return s.substr(i,36);
     return {};
 }
