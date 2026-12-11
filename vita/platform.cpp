@@ -27,7 +27,8 @@ ErrorSlot errorSlots[64];
 namespace {
 // Independent session file; port.log is a compatibility mirror.
 // Keep a RAM tail even if all filesystem operations fail.
-constexpr size_t LogCapacity=16384;
+constexpr size_t LogCapacity=256*1024;
+bool deferMeasurementFlush=false;
 constexpr unsigned TailCount=64;
 std::atomic_flag logLock=ATOMIC_FLAG_INIT;
 struct LogGuard {
@@ -112,7 +113,7 @@ void appendLocked(const char* message){
     if(n<=0)return;
     std::snprintf(recentLog[tailNext],sizeof(recentLog[tailNext]),"%.190s",message?message:"(null)");
     tailNext=(tailNext+1)%TailCount;if(tailSize<TailCount)++tailSize;
-    if(pendingSize+(size_t)n>sizeof(pendingLog))flushLocked();
+    if(pendingSize+(size_t)n>sizeof(pendingLog)&&!deferMeasurementFlush)flushLocked();
     if(pendingSize+(size_t)n>sizeof(pendingLog)){++droppedLines;return;}
     std::memcpy(pendingLog+pendingSize,line,(size_t)n);pendingSize+=(size_t)n;
 }
@@ -126,7 +127,7 @@ bool urgent(const char* msg){
 void log(const char* message){
     LogGuard guard;
     appendLocked(message);
-    if(urgent(message)||sceKernelGetProcessTimeWide()-lastFlush>=1000000u)flushLocked();
+    if(!deferMeasurementFlush&&(urgent(message)||sceKernelGetProcessTimeWide()-lastFlush>=1000000u))flushLocked();
 }
 void flushLog(){
     LogGuard guard;flushLocked();
@@ -142,7 +143,7 @@ void beginLog(){
     // EXCL prevents overwriting another launch even if RTC is invalid.
     for(unsigned location=0;location<2&&!sessionLog.active;++location){
         for(unsigned attempt=0;attempt<8&&!sessionLog.active;++attempt){
-            char name[64];std::snprintf(name,sizeof(name),"B21-%08x-%08x-%u.log",stamp,nonce,attempt);
+            char name[64];std::snprintf(name,sizeof(name),"B22-%08x-%08x-%u.log",stamp,nonce,attempt);
             char path[128];std::snprintf(path,sizeof(path),"%s/%s",location?"ux0:data":"ux0:data/CelestiaVita",name);
             createSink(sessionLog,path,SCE_O_EXCL);
         }
@@ -155,8 +156,10 @@ void beginLog(){
         if(rotationError<0)++logFailures;
     }
     createSink(compatLog,compat,SCE_O_TRUNC);
-    fullTrace=sceIoGetstat("ux0:data/CelestiaVita/trace.enable",&st)>=0;
-    char msg[256];std::snprintf(msg,sizeof(msg),"LOG_SESSION build=B21 file=%s rtc=%u nonce=%u",sessionLog.path,stamp,nonce);
+    const bool performance=sceIoGetstat("ux0:data/CelestiaVita/benchmark.enable",&st)>=0||
+        sceIoGetstat("ux0:data/CelestiaVita/hubble-bench.enable",&st)>=0;
+    fullTrace=!performance&&sceIoGetstat("ux0:data/CelestiaVita/trace.enable",&st)>=0;
+    char msg[256];std::snprintf(msg,sizeof(msg),"LOG_SESSION build=B22 file=%s rtc=%u nonce=%u",sessionLog.path,stamp,nonce);
     appendLocked(msg);
     appendLocked("LOG_REVISION " VITA_BUILD_REVISION);
     appendLocked(fullTrace?"DIAG detailed rendering trace enabled":"DIAG sampled render trace enabled");
@@ -167,7 +170,7 @@ std::vector<std::string> diagnosticLogRows(){
     std::vector<std::string> result;
     const LogSink& best=sessionLog.verified?sessionLog:compatLog.verified?compatLog:sessionLog;
     char msg[160];
-    result.push_back(best.verified?"B21: gravacao confirmada":"B21: ERRO NA GRAVACAO");
+    result.push_back(best.verified?"B22: gravacao confirmada":"B22: ERRO NA GRAVACAO");
     std::string path=best.path;
     size_t slash=path.find_last_of('/');
     result.push_back(path.empty()?"Nenhum arquivo criado":path.substr(0,slash+1));
@@ -184,9 +187,25 @@ std::vector<std::string> diagnosticLogRows(){
 void diagnosticFrame(unsigned frame){
     diagFrame=frame;
     LogGuard guard;
-    if(pendingSize&&sceKernelGetProcessTimeWide()-lastFlush>=1000000u)flushLocked();
+    if(!deferMeasurementFlush&&pendingSize&&sceKernelGetProcessTimeWide()-lastFlush>=1000000u)flushLocked();
 }
-bool traceRender(){return fullTrace||diagFrame<2||diagFrame%120==0;}
+bool traceRender(){return !deferMeasurementFlush&&(fullTrace||diagFrame<2||diagFrame%120==0);}
+int hubbleModelMode(){
+    static const int mode=[](){
+        SceIoStat st{};
+        if(sceIoGetstat("ux0:data/CelestiaVita/hubble-bench.enable",&st)<0)return 0;
+        if(sceIoGetstat("ux0:data/CelestiaVita/hubble-ceiling.enable",&st)>=0)return 2;
+        if(sceIoGetstat("ux0:data/CelestiaVita/hubble-original.enable",&st)>=0)return 1;
+        return 0;
+    }();
+    return mode;
+}
+void setLogMeasurement(bool active){
+    LogGuard guard;
+    if(active&&!deferMeasurementFlush)flushLocked();
+    deferMeasurementFlush=active;
+    if(!active)flushLocked();
+}
 bool offlineMipsEnabled(){static const bool enabled=[](){SceIoStat st{};return sceIoGetstat("ux0:data/CelestiaVita/mips.enable",&st)>=0;}();return enabled;}
 bool depthMergeEnabled(){static const bool enabled=[](){SceIoStat st{};return sceIoGetstat("ux0:data/CelestiaVita/depth-merge.enable",&st)>=0;}();return enabled;}
 
@@ -265,11 +284,11 @@ bool loadingBegin(){
     }
     loadingBackground=readRawTexture("app0:loading/background.raw",512,512,GL_RGB);
     loadingText=readRawTexture("app0:loading/text.raw",1024,512,GL_RGBA);
-    if(!loadingBackground||!loadingText){log("B21: loading artwork unavailable");loadingEnd();return false;}
+    if(!loadingBackground||!loadingText){log("B22: loading artwork unavailable");loadingEnd();return false;}
     loadingEpoch=sceKernelGetProcessTimeWide();
     previousDots=3;
     loadingDraw();
-    log("B21: loading screen ready");
+    log("B22: loading screen ready");
     return true;
 }
 void loadingDraw(){
@@ -301,7 +320,7 @@ void loadingDraw(){
     glDisable(GL_BLEND);
     glDisable(GL_TEXTURE_2D);
     vglSwapBuffers(GL_FALSE);
-    char msg[80];std::snprintf(msg,sizeof(msg),"B21: loading frame dots=%u language=%u",dots+1,loadingLanguage);log(msg);
+    char msg[80];std::snprintf(msg,sizeof(msg),"B22: loading frame dots=%u language=%u",dots+1,loadingLanguage);log(msg);
 }
 void loadingEnd(){
     if(loadingBackground||loadingText){
@@ -317,7 +336,7 @@ void loadingEnd(){
     glMatrixMode(GL_MODELVIEW);glLoadIdentity();
     glColor4f(1,1,1,1);
     glEnable(GL_DEPTH_TEST);
-    log("B21: loading resources released");
+    log("B22: loading resources released");
 }
 
 bool start(){
@@ -331,14 +350,14 @@ bool start(){
     }
     sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG_WIDE);
     sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT,SCE_TOUCH_SAMPLING_STATE_START);
-    log("B21: entering vitaGL init (8 MiB legacy pool)");
+    log("B22: entering vitaGL init (8 MiB legacy pool)");
     vglInitExtended(8*1024*1024,960,544,32*1024*1024,SCE_GXM_MULTISAMPLE_NONE);
-    log("B21: vitaGL init returned");
+    log("B22: vitaGL init returned");
     const bool ok=glGetString(GL_VERSION)!=nullptr;
     log(ok?"vitaGL context ready":"vitaGL context unavailable");
     if (!ok) return false;
     char buf[160];
-    snprintf(buf,sizeof(buf),"B21: vitaGL free RAM=%u VRAM=%u",
+    snprintf(buf,sizeof(buf),"B22: vitaGL free RAM=%u VRAM=%u",
              (unsigned)vglMemFree(VGL_MEM_RAM),(unsigned)vglMemFree(VGL_MEM_VRAM));
     log(buf);
     const GLenum infoKeys[]={GL_VENDOR,GL_RENDERER,GL_VERSION};
