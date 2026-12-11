@@ -1283,18 +1283,20 @@ if 'Vita B19 model cache' not in t:
             }
             if(!group.vitaIndices16.empty()){
                 ++vita::modelDraws;vita::modelIndexCount+=group.nIndices;
+                if(group.vitaHubbleGroup){++vita::hubbleDraws;vita::hubbleIndices+=group.nIndices;}
                 glDrawElements('''+mode.group(1)+''',group.nIndices,GL_UNSIGNED_SHORT,group.vitaIndices16.data());
 '''+t[end:]
     t='''#include <cstdio>
 namespace vita {
 void log(const char*);
-unsigned modelBuilds=0,modelDraws=0;
-unsigned long long modelIndexCount=0;
+unsigned modelBuilds=0,modelDraws=0,hubbleDraws=0;
+unsigned long long modelIndexCount=0,hubbleIndices=0;
 void reportModels(unsigned frame){
     if(modelDraws||modelBuilds){
         char msg[160];std::snprintf(msg,sizeof(msg),"MODEL_STATS frames=%u draws=%u builds=%u indices=%llu",frame,modelDraws,modelBuilds,modelIndexCount);log(msg);
     }
-    modelBuilds=modelDraws=0;modelIndexCount=0;
+    if(hubbleDraws){char msg[140];std::snprintf(msg,sizeof(msg),"HUBBLE_DRAW_STATS frames=%u draws=%u indices=%llu",frame,hubbleDraws,hubbleIndices);log(msg);}
+    modelBuilds=modelDraws=hubbleDraws=0;modelIndexCount=hubbleIndices=0;
 }
 }
 '''+t
@@ -1562,7 +1564,7 @@ f=root/'src/celengine/mesh.h'
 t=f.read_text()
 if 'vitaStaticBuffers' not in t:
     t=t.replace('        mutable bool vitaIndicesChecked=false;', '''        mutable bool vitaIndicesChecked=false;
-        mutable bool vitaUseIBO=false,vitaIBOTried=false;
+        mutable bool vitaUseIBO=false,vitaIBOTried=false,vitaHubbleGroup=false;
         mutable GLuint vitaIBO=0;''',1)
     t=t.replace('    void setName(const std::string&);','    void setName(const std::string&);\n    bool vitaStaticBuffers=false;',1)
     t=t.replace('    mutable GLuint vbObject;', '    mutable GLuint vbObject;\n    mutable GLuint vitaVBO=0;\n    mutable bool vitaVBOTried=false;',1)
@@ -1627,8 +1629,14 @@ if 'Vita B22 enable static buffer trial' not in t:
     anchor='        model->determineOpacity();'
     assert anchor in t
     t=t.replace(anchor,'''        // Vita B22 enable static buffer trial only for the offline/ceiling mesh.
-        if(hubble&&vita::hubbleModelMode()!=1&&vita::hubbleBufferTrial()){
-            for(unsigned i=0;model->getMesh(i)!=NULL;++i)model->getMesh(i)->vitaStaticBuffers=true;
+        if(hubble){
+            unsigned groups=0;
+            for(unsigned i=0;model->getMesh(i)!=NULL;++i){
+                auto* mesh=model->getMesh(i);
+                mesh->vitaStaticBuffers=vita::hubbleModelMode()!=1&&vita::hubbleBufferTrial();
+                for(unsigned g=0;g<mesh->getGroupCount();++g){mesh->getGroup(g)->vitaHubbleGroup=true;++groups;}
+            }
+            char msg[120];std::snprintf(msg,sizeof(msg),"HUBBLE_GROUPS count=%u",groups);vita::log(msg);
         }
 '''+anchor,1)
     t='namespace vita { bool hubbleBufferTrial(); }\n'+t
