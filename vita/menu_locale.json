@@ -17,12 +17,6 @@
     "> Pagina successiva",
     "> Nächste Seite"
   ],
-  "Paused": [
-    "En pausa",
-    "En pause",
-    "In pausa",
-    "Pausiert"
-  ],
   "Celestial objects": [
     "Objetos celestes",
     "Objets célestes",
@@ -592,5 +586,233 @@
     "X Choisir   O Retour   L/R Page   Glisser",
     "X Scegli   O Indietro   L/R Pagina   Trascina",
     "X Wählen   O Zurück   L/R Seite   Ziehen"
+  ],
+  "No object selected": [
+    "Ningún objeto seleccionado",
+    "Aucun objet sélectionné",
+    "Nessun oggetto selezionato",
+    "Kein Objekt ausgewählt"
+  ],
+  "Camera control": [
+    "Control de cámara",
+    "Contrôle de la caméra",
+    "Controllo fotocamera",
+    "Kamerasteuerung"
+  ],
+  "Speed control": [
+    "Control de velocidad",
+    "Contrôle de la vitesse",
+    "Controllo velocità",
+    "Geschwindigkeitssteuerung"
+  ],
+  "Subsystem": [
+    "Subsistema",
+    "Sous-système",
+    "Sottosistema",
+    "Subsystem"
+  ],
+  "Time control": [
+    "Control del tiempo",
+    "Contrôle du temps",
+    "Controllo del tempo",
+    "Zeitsteuerung"
+  ],
+  "Object mode": [
+    "Modo de objeto",
+    "Mode objet",
+    "Modalità oggetto",
+    "Objektmodus"
+  ],
+  "Camera mode": [
+    "Modo de cámara",
+    "Mode caméra",
+    "Modalità fotocamera",
+    "Kameramodus"
+  ],
+  "Information": [
+    "Información",
+    "Informations",
+    "Informazioni",
+    "Informationen"
+  ],
+  "Search": [
+    "Buscar",
+    "Rechercher",
+    "Cerca",
+    "Suchen"
+  ],
+  "Menu": [
+    "Menú",
+    "Menu",
+    "Menu",
+    "Menü"
+  ],
+  "Close": [
+    "Cerrar",
+    "Fermer",
+    "Chiudi",
+    "Schließen"
+  ],
+  "Share (unavailable)": [
+    "Compartir (no disponible)",
+    "Partager (indisponible)",
+    "Condividi (non disponibile)",
+    "Teilen (nicht verfügbar)"
+  ],
+  "Home object": [
+    "Objeto inicial",
+    "Objet initial",
+    "Oggetto iniziale",
+    "Startobjekt"
+  ],
+  "Go to object": [
+    "Ir al objeto",
+    "Aller à l’objet",
+    "Vai all’oggetto",
+    "Zum Objekt"
+  ],
+  "Script control (unavailable)": [
+    "Control de scripts (no disponible)",
+    "Scripts (indisponible)",
+    "Script (non disponibile)",
+    "Skripte (nicht verfügbar)"
+  ],
+  "Browser": [
+    "Explorador",
+    "Navigateur",
+    "Esplora",
+    "Objektbrowser"
+  ],
+  "Eclipse finder (unavailable)": [
+    "Buscador de eclipses (no disponible)",
+    "Éclipses (indisponible)",
+    "Eclissi (non disponibile)",
+    "Finsternisse (nicht verfügbar)"
+  ],
+  "Installed add-ons": [
+    "Complementos instalados",
+    "Extensions installées",
+    "Componenti installati",
+    "Installierte Erweiterungen"
+  ],
+  "Get add-ons (unavailable)": [
+    "Obtener complementos (no disponible)",
+    "Extensions (indisponible)",
+    "Scarica componenti (non disponibile)",
+    "Erweiterungen (nicht verfügbar)"
+  ],
+  "News archive (unavailable)": [
+    "Noticias (no disponible)",
+    "Actualités (indisponible)",
+    "Notizie (non disponibile)",
+    "Nachrichten (nicht verfügbar)"
+  ],
+  "Send feedback (unavailable)": [
+    "Comentarios (no disponible)",
+    "Commentaires (indisponible)",
+    "Commenti (non disponibile)",
+    "Feedback (nicht verfügbar)"
+  ],
+  "Help": [
+    "Ayuda",
+    "Aide",
+    "Aiuto",
+    "Hilfe"
+  ],
+  "Select": [
+    "Seleccionar",
+    "Sélectionner",
+    "Seleziona",
+    "Auswählen"
+  ],
+  "Go to": [
+    "Ir a",
+    "Aller à",
+    "Vai a",
+    "Gehe zu"
+  ],
+  "Follow": [
+    "Seguir",
+    "Suivre",
+    "Segui",
+    "Folgen"
+  ],
+  "Chase": [
+    "Perseguir",
+    "Poursuivre",
+    "Insegui",
+    "Verfolgen"
+  ],
+  "Track": [
+    "Rastrear",
+    "Pister",
+    "Traccia",
+    "Nachführen"
+  ],
+  "Sync orbit": [
+    "Sincronizar órbita",
+    "Synchroniser l’orbite",
+    "Sincronizza orbita",
+    "Orbit synchronisieren"
+  ],
+  "Lock": [
+    "Fijar",
+    "Verrouiller",
+    "Blocca",
+    "Fixieren"
+  ],
+  "Land": [
+    "Aterrizar",
+    "Atterrir",
+    "Atterra",
+    "Landen"
+  ],
+  "Add-ons": [
+    "Complementos",
+    "Extensions",
+    "Componenti aggiuntivi",
+    "Erweiterungen"
+  ],
+  "Online info (unavailable)": [
+    "Info en línea (no disponible)",
+    "Info en ligne (indisponible)",
+    "Info online (non disponibile)",
+    "Online-Info (nicht verfügbar)"
+  ],
+  "Mark": [
+    "Marcar",
+    "Marquer",
+    "Contrassegna",
+    "Markieren"
+  ],
+  "Stop": [
+    "Detener",
+    "Arrêter",
+    "Ferma",
+    "Anhalten"
+  ],
+  "Increase speed": [
+    "Aumentar velocidad",
+    "Accélérer",
+    "Aumenta velocità",
+    "Beschleunigen"
+  ],
+  "Decrease speed": [
+    "Reducir velocidad",
+    "Ralentir",
+    "Riduci velocità",
+    "Abbremsen"
+  ],
+  "Reverse direction": [
+    "Invertir dirección",
+    "Inverser la direction",
+    "Inverti direzione",
+    "Richtung umkehren"
+  ],
+  "Radius:": [
+    "Radio:",
+    "Rayon :",
+    "Raggio:",
+    "Radius:"
   ]
 }
