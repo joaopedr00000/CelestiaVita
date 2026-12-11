@@ -200,6 +200,34 @@ int hubbleModelMode(){
     }();
     return mode;
 }
+bool hubbleBufferTrial(){
+    static const bool enabled=[](){
+        SceIoStat st{};
+        return sceIoGetstat("ux0:data/CelestiaVita/hubble-bench.enable",&st)>=0&&
+               sceIoGetstat("ux0:data/CelestiaVita/hubble-vbo.enable",&st)>=0;
+    }();
+    return enabled;
+}
+bool uploadModelBuffer(unsigned target,unsigned& id,const void* data,unsigned bytes){
+    if(!bytes||!data||bytes>4u*1024u*1024u)return false;
+    glCheckpoint("before_static_model_buffer");
+    GLuint buffer=0;glGenBuffers(1,&buffer);
+    if(!buffer){log("MODEL_BUFFER fallback allocation");return false;}
+    glBindBuffer(target,buffer);
+    glBufferData(target,bytes,data,GL_STATIC_DRAW);
+    GLint size=0;glGetBufferParameteriv(target,GL_BUFFER_SIZE,&size);
+    const unsigned error=glGetError();
+    glBindBuffer(target,0);
+    if(error!=GL_NO_ERROR||size!=(GLint)bytes){
+        glDeleteBuffers(1,&buffer);
+        char msg[128];std::snprintf(msg,sizeof(msg),"MODEL_BUFFER fallback target=%u bytes=%u size=%d error=%x",target,bytes,size,error);log(msg);
+        return false;
+    }
+    id=buffer;
+    char msg[96];std::snprintf(msg,sizeof(msg),"MODEL_BUFFER static target=%u bytes=%u",target,bytes);log(msg);return true;
+}
+void bindModelBuffer(unsigned target,unsigned id){glBindBuffer(target,id);}
+void deleteModelBuffer(unsigned id){GLuint buffer=id;if(buffer)glDeleteBuffers(1,&buffer);}
 void setLogMeasurement(bool active){
     LogGuard guard;
     if(active&&!deferMeasurementFlush)flushLocked();
