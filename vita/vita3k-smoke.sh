@@ -203,6 +203,7 @@ if [[ "$lab" == 1 ]]; then
     if [[ "$(basename "$vpk")" == *0.20-test* ]]; then
       grep -q '^LOG_SESSION build=B20 file=' "$native_dir/port.log"
       grep -q '^=== Celestia Vita B20 startup ===' "$native_dir/port.log"
+      grep -q "^LOG_REVISION ${GITHUB_SHA:-local}$" "$native_dir/port.log"
       session_path="$(sed -n 's/^LOG_SESSION build=B20 file=ux0:data\/CelestiaVita\/\([^ ]*\) .*/\1/p' "$native_dir/port.log" | head -1)"
       [[ "$session_path" == B20-*.log && -s "$native_dir/$session_path" ]]
       # Do not freeze the emulator halfway through writing the two sinks.
@@ -270,6 +271,7 @@ if [[ "$lab" == 1 ]]; then
     grep -q '^MODEL_STATS ' "$log"
     ! grep -q '^MODEL_DRAW ' "$log"
     grep -q '^LAB MENU snapshot ' "$log"
+    if [[ "$(basename "$vpk")" == *0.20-test* ]]; then grep -q '^LAB PASS current session log viewer' "$log"; fi
     ! grep -Eq 'TEXTURE missing_or_invalid textures/lores/(isspanel|isssolar|issrad)\\.jpg' "$log"
   fi
   grep -q "^LAB navigation Sol/Earth/ISS " "$log"
