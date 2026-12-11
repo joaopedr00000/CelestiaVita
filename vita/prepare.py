@@ -1304,10 +1304,55 @@ if 'vitaOwnedIndices' not in t:
         // B21 owns only newly constructed batching indices. Legacy ownership unchanged.
         std::vector<uint32> vitaOwnedIndices;''',1)
     f.write_text(t)
+f=root/'src/celengine/mesh.cpp'
+t=f.read_text()
+if 'Vita B21 group batching' not in t:
+    t='#include <memory>\n#include <cstdio>\nnamespace vita { void log(const char*); }\n'+t
+    anchor='    sort(groups.begin(), groups.end(), PrimitiveGroupComparator());'
+    assert anchor in t
+    t=t.replace(anchor,anchor+'''
+    // Vita B21 group batching: concatenate only consecutive complete
+    // triangle lists with identical material. Preserve triangle order,
+    // including alpha-blended surfaces, and leave all other modes alone.
+    const unsigned before=groups.size();
+    for(size_t first=0;first<groups.size();){
+        const auto* base=groups[first];
+        if(base->prim!=TriList||!base->indices||!base->nIndices||
+           base->nIndices%3||base->nIndices>60000u){++first;continue;}
+        size_t end=first;unsigned count=0;
+        for(;end<groups.size();++end){
+            const auto* g=groups[end];
+            if(g->prim!=TriList||g->materialIndex!=base->materialIndex||
+               !g->indices||!g->nIndices||g->nIndices%3||g->nIndices>60000u-count)break;
+            bool valid=true;
+            for(unsigned k=0;k<g->nIndices;++k)if(g->indices[k]>=nVertices){valid=false;break;}
+            if(!valid)break;
+            count+=g->nIndices;
+        }
+        if(end-first<2){++first;continue;}
+        std::unique_ptr<PrimitiveGroup> merged(new PrimitiveGroup());
+        merged->prim=TriList;merged->materialIndex=base->materialIndex;merged->nIndices=count;
+        merged->vitaOwnedIndices.reserve(count);
+        for(size_t j=first;j<end;++j){
+            const auto* g=groups[j];
+            merged->vitaOwnedIndices.insert(merged->vitaOwnedIndices.end(),g->indices,g->indices+g->nIndices);
+        }
+        merged->indices=merged->vitaOwnedIndices.data();
+        for(size_t j=first;j<end;++j)delete groups[j];
+        groups[first]=merged.release();
+        groups.erase(groups.begin()+first+1,groups.begin()+end);
+        ++first;
+    }
+    if(before!=groups.size()){
+        char msg[112];std::snprintf(msg,sizeof(msg),"MODEL_GROUP_BATCH before=%u after=%u",before,(unsigned)groups.size());
+        vita::log(msg);
+    }
+''',1)
+    f.write_text(t)
 f=root/'src/celengine/model.cpp'
 t=f.read_text()
 if 'Vita B21 model batching' not in t:
-    t='#include <cstring>\n#include <memory>\n#include <cstdio>\nnamespace vita { void log(const char*); }\n'+t
+    t='#include <cstring>\n#include <memory>\n#include <cstdio>\n#include <stdint.h>\nnamespace vita { void log(const char*); }\n'+t
     anchor='    sort(meshes.begin(), meshes.end(), MeshComparatorAdapter(comparator));'
     assert anchor in t
     t=t.replace(anchor,anchor+'''
