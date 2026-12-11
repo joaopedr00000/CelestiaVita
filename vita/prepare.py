@@ -1649,45 +1649,134 @@ if 'Vita B22 enable static buffer trial' not in t:
     t='namespace vita { bool hubbleBufferTrial(); }\n'+t
     f.write_text(t)
 
-# B26: Voyager close inspection in metre-scale GPU coordinates. Celestia
-# remains in km (including all navigation, physical radii and ephemerides).
-# Scale view-space position and clip planes by the same positive factor:
-# perspective NDC, apparent size, and depth order are mathematically invariant.
-# Scope to the twins; restore both matrices and face-culling state afterwards.
+# B28: bypass the legacy mesh/index submission for the two NASA Voyager
+# models. CPU transforms original vertices into camera-relative metre units.
+# A normal perspective projection still supplies clipping and depth.
 f=root/'src/celengine/render.cpp'
 t=f.read_text()
+anchor='void Renderer::renderObject(Point3f pos,'
+assert t.count(anchor)==1
+t=t.replace(anchor,'''// B28 Voyager compatibility renderer. Only used for the imported twins.
+namespace vita { void bindModelBuffer(unsigned,unsigned); }
+static bool vitaDrawVoyager(Model* model,const Point3f& pos,
+                            const Quatf& camera,const Quatf& orientation,
+                            float radius,float fov,float aspect,float nearKm,float farKm,
+                            const LightingState& ls,bool physical)
+{
+    if(!model||!model->isNormalized()||radius<=0||nearKm<=0||farKm<=nearKm)return false;
+    const Mat3f view=(~camera).toMatrix3();
+    const Mat3f local=orientation.toMatrix3();
+    const Point3f center=pos*view;
+    const float nearM=nearKm*1000.0f,farM=farKm*1000.0f;
+    // Explicitly reset buffer bindings, arrays, texture and matrix state.
+    // Avoid interleaved/uint16 indices, and large single GXM draw counts.
+    const GLenum caps[]={GL_CULL_FACE,GL_LIGHTING,GL_BLEND,GL_TEXTURE_2D,GL_DEPTH_TEST};
+    GLboolean oldCaps[5];
+    for(unsigned i=0;i<5;++i)oldCaps[i]=glIsEnabled(caps[i]);
+    glDisable(GL_CULL_FACE);glDisable(GL_LIGHTING);glDisable(GL_BLEND);
+    glEnable(GL_DEPTH_TEST);glDepthMask(GL_TRUE);
+    vita::bindModelBuffer(GL_ARRAY_BUFFER_ARB,0);
+    vita::bindModelBuffer(GL_ELEMENT_ARRAY_BUFFER_ARB,0);
+    glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();
+    gluPerspective(fov,aspect,nearM,farM);
+    glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();
+    glDisableClientState(GL_NORMAL_ARRAY);glDisableClientState(GL_COLOR_ARRAY);
+    glEnableClientState(GL_VERTEX_ARRAY);
+    static std::vector<float> positions,uvs,colors,eye;
+    unsigned triangles=0,groups=0;
+    float minZ=1e30f,maxZ=-1e30f,minX=1e30f,maxX=-1e30f,minY=1e30f,maxY=-1e30f;
+    const float cot=1.0f/std::tan(fov*3.14159265358979323846f/360.0f);
+    for(unsigned mi=0;model->getMesh(mi);++mi){
+        const Mesh* mesh=model->getMesh(mi);
+        const auto& desc=mesh->getVertexDescription();
+        const auto& pa=desc.getAttribute(Mesh::Position);
+        const auto& ua=desc.getAttribute(Mesh::Texture0);
+        const auto& na=desc.getAttribute(Mesh::Normal);
+        if(pa.format!=Mesh::Float3||!mesh->getVertexData())continue;
+        const auto* data=static_cast<const unsigned char*>(mesh->getVertexData());
+        const unsigned nv=mesh->getVertexCount();
+        eye.resize(nv*3u);
+        for(unsigned j=0;j<nv;++j){
+            float p[3];std::memcpy(p,data+j*desc.stride+pa.offset,sizeof(p));
+            const Point3f rotated=Point3f(p[0]*radius,p[1]*radius,p[2]*radius)*local;
+            const Point3f e=rotated*view;
+            eye[j*3]=(e.x+center.x)*1000.0f;
+            eye[j*3+1]=(e.y+center.y)*1000.0f;
+            eye[j*3+2]=(e.z+center.z)*1000.0f;
+            const float z=eye[j*3+2];
+            minZ=std::min(minZ,z);maxZ=std::max(maxZ,z);
+            if(z<-nearM){
+                const float x=eye[j*3]*cot/(-z*aspect),y=eye[j*3+1]*cot/(-z);
+                minX=std::min(minX,x);maxX=std::max(maxX,x);minY=std::min(minY,y);maxY=std::max(maxY,y);
+            }
+        }
+        for(unsigned gi=0;gi<mesh->getGroupCount();++gi){
+            const auto* group=mesh->getGroup(gi);
+            if(!group||group->prim!=Mesh::TriList||!group->indices||group->nIndices%3)continue;
+            const auto* mat=model->getMaterial(group->materialIndex);
+            Texture* texture=NULL;
+            if(mat&&ua.format==Mesh::Float2&&mat->maps[Mesh::DiffuseMap]!=InvalidResource)
+                texture=GetTextureManager()->find(mat->maps[Mesh::DiffuseMap]);
+            if(texture){glEnable(GL_TEXTURE_2D);texture->bind();glTexEnvi(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,GL_MODULATE);glEnableClientState(GL_TEXTURE_COORD_ARRAY);}
+            else{glDisable(GL_TEXTURE_2D);glDisableClientState(GL_TEXTURE_COORD_ARRAY);}
+            const float cr=mat?mat->diffuse.red():0.8f,cg=mat?mat->diffuse.green():0.8f,cb=mat?mat->diffuse.blue():0.8f;
+            // Preserve original albedo and normals; the inspection path is
+            // deliberately exposure-compensated rather than photometric.
+            glEnableClientState(GL_COLOR_ARRAY);
+            for(unsigned offset=0;offset<group->nIndices;){
+                const unsigned count=std::min(1536u,group->nIndices-offset);
+                positions.resize(count*3u);uvs.resize(count*2u);colors.resize(count*4u);
+                bool valid=true;
+                for(unsigned k=0;k<count;++k){
+                    const unsigned j=group->indices[offset+k];
+                    if(j>=nv){valid=false;break;}
+                    std::memcpy(positions.data()+k*3,eye.data()+j*3,3*sizeof(float));
+                    if(texture)std::memcpy(uvs.data()+k*2,data+j*desc.stride+ua.offset,2*sizeof(float));
+                    float shade=1.0f;
+                    if(na.format==Mesh::Float3&&ls.nLights>0){
+                        float norm[3];std::memcpy(norm,data+j*desc.stride+na.offset,sizeof(norm));
+                        const auto& d=ls.lights[0].direction_obj;
+                        const float diffuse=std::max(0.0f,norm[0]*d.x+norm[1]*d.y+norm[2]*d.z);
+                        shade=physical?0.1f+0.9f*diffuse:0.45f+0.55f*diffuse;
+                    }
+                    colors[k*4]=cr*shade;colors[k*4+1]=cg*shade;colors[k*4+2]=cb*shade;colors[k*4+3]=1.0f;
+                }
+                if(valid){
+                    glVertexPointer(3,GL_FLOAT,0,positions.data());
+                    glColorPointer(4,GL_FLOAT,0,colors.data());
+                    if(texture)glTexCoordPointer(2,GL_FLOAT,0,uvs.data());
+                    glDrawArrays(GL_TRIANGLES,0,count);
+                    triangles+=count/3;
+                }
+                offset+=count;
+            }
+            ++groups;
+        }
+    }
+    glDisableClientState(GL_VERTEX_ARRAY);glDisableClientState(GL_COLOR_ARRAY);
+    glDisableClientState(GL_TEXTURE_COORD_ARRAY);glDisableClientState(GL_NORMAL_ARRAY);
+    glColor4f(1,1,1,1);
+    glMatrixMode(GL_MODELVIEW);glPopMatrix();
+    glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
+    for(unsigned i=0;i<5;++i)if(oldCaps[i])glEnable(caps[i]);else glDisable(caps[i]);
+    if(vita::traceRender()){
+        char msg[250];std::snprintf(msg,sizeof(msg),"VOYAGER_CPU_DRAW triangles=%u groups=%u center_m=%.4f,%.4f,%.4f z_m=%.4f..%.4f ndc_x=%.4f..%.4f ndc_y=%.4f..%.4f",triangles,groups,center.x*1000,center.y*1000,center.z*1000,minZ,maxZ,minX,maxX,minY,maxY);vita::log(msg);
+    }
+    vita::glCheckpoint("voyager_cpu_draw");
+    return triangles>0;
+}
+
+'''+anchor,1)
 anchor='''        renderObject(pos, distance, now,
                      cameraOrientation, nearPlaneDistance, farPlaneDistance,
                      rp, lights);'''
-assert t.count(anchor)==1, "Voyager body draw anchor"
-t=t.replace(anchor,'''        const bool voyagerNear = rp.geometry != InvalidResource &&
-            distance < 1.0f && (body.getName()=="Voyager 1" || body.getName()=="Voyager 2");
-        if(voyagerNear){
-            const float units=1000.0f;
-            const GLboolean wasCull=glIsEnabled(GL_CULL_FACE);
-            glMatrixMode(GL_PROJECTION);
-            glPushMatrix();
-            glLoadIdentity();
-            gluPerspective(fov, (float)windowWidth/(float)windowHeight,
-                           nearPlaneDistance*units, farPlaneDistance*units);
-            glMatrixMode(GL_MODELVIEW);
-            glPushMatrix();
-            glScalef(units,units,units);
-            // The original GLTF model includes thin panels and antennas.
-            // Treat its surfaces as two-sided in this compatibility path.
-            glDisable(GL_CULL_FACE);
-            renderObject(pos,distance,now,cameraOrientation,
-                         nearPlaneDistance,farPlaneDistance,rp,lights);
-            if(wasCull)glEnable(GL_CULL_FACE);else glDisable(GL_CULL_FACE);
-            glMatrixMode(GL_MODELVIEW);
-            glPopMatrix();
-            glMatrixMode(GL_PROJECTION);
-            glPopMatrix();
-            glMatrixMode(GL_MODELVIEW);
-            if(vita::traceRender()){
-                char msg[140];std::snprintf(msg,sizeof(msg),"VOYAGER_METRE_DRAW distance_m=%.4f near_m=%.5f far_m=%.5f",distance*units,nearPlaneDistance*units,farPlaneDistance*units);vita::log(msg);
-            }
-        }else{
+assert t.count(anchor)==1
+t=t.replace(anchor,'''        const bool voyagerNear = geometry && rp.geometry!=InvalidResource &&
+            distance<1.0f && (body.getName()=="Voyager 1" || body.getName()=="Voyager 2");
+        if(!voyagerNear||!vitaDrawVoyager(static_cast<Model*>(geometry),pos,
+            cameraOrientation,rp.orientation,rp.radius,fov,
+            (float)windowWidth/(float)windowHeight,nearPlaneDistance,farPlaneDistance,
+            lights,(rp.surface->appearanceFlags&Surface::Emissive)==0)){
 '''+anchor+'''
         }''',1)
 f.write_text(t)

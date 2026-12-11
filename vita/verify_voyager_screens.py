@@ -36,6 +36,9 @@ for i in (1,2):
     drift=np.abs(a-c).sum(axis=2)
     changed=(d1>24)&(d2>24)&(drift<=24)&(a.max(axis=2)>24)&(c.max(axis=2)>24)
     count=int(changed.sum())
+    full_a,full_b,full_c=(load(f"{i}-{phase}")[y0:y1,x0:x1] for phase in ("visible","hidden","repeat"))
+    full_delta=(np.abs(full_a-full_b).sum(axis=2)>24)&(np.abs(full_c-full_b).sum(axis=2)>24)&(np.abs(full_a-full_c).sum(axis=2)<=24)
+    print(f"Voyager {i} diagnostic full_view_changed={int(full_delta.sum())}",flush=True)
     threshold=max(64,round(128*(h/544)**2))
     unstable=int((drift>24).sum())
     # Require a region of actual coherent geometry instead of scattered noise.
