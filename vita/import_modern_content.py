@@ -230,6 +230,53 @@ s=re.sub(r'(?ms)^StarTextures\s*\{[^}]*\}', '''StarTextures
 }''',s,count=1)
 cfg.write_text(s)
 
+# B23: import real, upstream-distributed community spacecraft and asteroid
+# addons, including their original geometry, sampled ephemerides and licenses.
+# Hubble remains pinned to 1.6.4 for the validated B22 offline benchmark.
+# Replace whole addon directories; never leave competing legacy SSC definitions.
+addon_names = ("99942_apophis", "apollo", "cassini", "galileo", "iss",
+               "mir", "shroxclassic", "shroxmars", "skylab")
+addon_records = {}
+for name in addon_names:
+    srcdir = modern/"extras-standard"/name
+    destdir = root/"extras-standard"/name
+    if not srcdir.is_dir(): raise ValueError("Missing official addon "+name)
+    if destdir.exists(): shutil.rmtree(destdir)
+    for src in sorted(srcdir.rglob("*")):
+        if not src.is_file() or src.name == "CMakeLists.txt": continue
+        rel = src.relative_to(srcdir)
+        # The Vita renderer uses the low-resolution texture tier. Preserve
+        # addon-local literal material names and exact original texture bytes.
+        parts = list(rel.parts)
+        if len(parts)>=3 and parts[0]=="textures" and parts[1]=="medres":
+            parts[1]="lores"
+        dst=destdir.joinpath(*parts)
+        if dst.exists(): raise ValueError("Addon path collision "+str(dst))
+        if src.suffix.lower()==".ssc":
+            dst.parent.mkdir(parents=True,exist_ok=True)
+            dst.write_text(normalize(src.read_text(encoding="utf-8-sig"),str(rel)),encoding="utf-8")
+            remember(src,dst)
+        else:
+            copy(src,dst)
+        addon_records[str(dst.relative_to(root))]={
+            "source":str(src.relative_to(modern)), "sha256":digest(dst),
+            "bytes":dst.stat().st_size}
+    if not list(destdir.glob("*.ssc")): raise ValueError("Missing addon SSC "+name)
+    # Check exact model and sampled-trajectory dependencies before packaging.
+    for cat in destdir.glob("*.ssc"):
+        txt=re.sub(r'(?m)#[^\n]*','',cat.read_text())
+        for field,folder in (("Mesh","models"),("Source","data")):
+            for asset in re.findall(r'\b'+field+r'\s+"([^"]+)"',txt):
+                if not (destdir/folder/asset).is_file() and not (root/folder/asset).is_file() and not (modern/folder/asset).is_file():
+                    raise ValueError(f"{name}: missing {field} {asset}")
+# The legacy release ships these four catalogs in extras/, not extras-standard/.
+for name in ("apollo.ssc","shroxclassic.ssc","shroxmars.ssc","skylab.ssc"):
+    old=root/"extras"/name
+    if not old.is_file(): raise ValueError("Expected legacy catalog missing "+name)
+    old.unlink()
+print("B23 official addons:",len(addon_names),"files",len(addon_records),
+      "uncompressed bytes",sum(x["bytes"] for x in addon_records.values()))
+
 # Official textures use the same equirectangular orientation as their new
 # catalog definitions. Keep alpha and original color channels; no contrast,
 # saturation, gamma or AI changes. Cap dimensions to 2048 (lores 1024).
@@ -373,12 +420,13 @@ shutil.rmtree(material_dir)
 print("B19 literal material maps restored:",len(restored_materials),"unresolved:",len(missing_materials))
 # Retain modern source attribution and license texts in candidate package.
 credit=root/"content-credits"; credit.mkdir(exist_ok=True)
-for name in ["README","COPYING","LICENSE","LICENSES"]:
+for name in ["README","COPYING","LICENSE","LICENSE.md","LICENSES"]:
     src=modern/name
     if src.is_dir(): shutil.copytree(src,credit/name,dirs_exist_ok=True)
     elif src.is_file(): shutil.copy2(src,credit/name)
 manifest={"content_commit":commit,"binary_stars":count,"source_binary_stars":source_count,"star_profile":profile,"magnitude_limit":8.0 if profile=="compact" else None,"full_stars_on_disk":"data/stars-full.dat","pruned_catalogs":pruned,"star_catalogs":stars,
           "solar_catalogs":solar,"deep_sky_catalogs":deep,"unit_adaptations":dict(conversions),
+          "official_addons":{"names":list(addon_names),"files":addon_records,"hubble":"legacy-1.6.4 B22 lossless variant retained"},
           "textures":len(chosen),"dxt_textures":compressed_count,"model_materials":{"restored":restored_materials,"unresolved":missing_materials},"files":files,
           "limitations":["compact resident profile; full archive accessible on demand",
                          "legacy parser and renderer may ignore modern fields",

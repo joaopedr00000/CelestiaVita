@@ -41,10 +41,15 @@ if any((art / n).exists() for n in art_names):
     print("LiveArea original artwork packaged")
 else:
     raise SystemExit("Required original LiveArea missing: install the four assets in vita/livearea; refusing incomplete VPK")
+MAX_VPK_BYTES = 1_000_000_000  # decimal GB; strict ceiling
 output.parent.mkdir(parents=True, exist_ok=True)
 with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED, compresslevel=6, allowZip64=False) as z:
     for name, p in sorted(files.items()):
         z.write(p, name)
+if output.stat().st_size > MAX_VPK_BYTES:
+    size=output.stat().st_size
+    output.unlink()
+    raise SystemExit(f"VPK exceeds 1 GB: {size} bytes")
 with zipfile.ZipFile(output) as z:
     if z.testzip() is not None:
         raise SystemExit("VPK CRC validation failed")
@@ -72,6 +77,14 @@ with zipfile.ZipFile(output) as z:
     if "content-manifest.json" in z.namelist():
         import json
         manifest=json.loads(z.read("content-manifest.json"))
+        addons=manifest.get("official_addons",{})
+        assert len(addons.get("names",[]))==9, "Incomplete official addon expansion"
+        for name,entry in addons["files"].items():
+            assert z.getinfo(name).file_size==entry["bytes"], "Addon size changed: "+name
+            assert hashlib.sha256(z.read(name)).hexdigest()==entry["sha256"], "Addon content changed: "+name
+        for old in ("apollo.ssc","shroxclassic.ssc","shroxmars.ssc","skylab.ssc"):
+            assert "extras/"+old not in z.namelist(), "Duplicate legacy catalog: "+old
+        print("Verified official addons:",len(addons["names"]),"files:",len(addons["files"]))
         materials=manifest.get("model_materials",{})
         for entry in materials.get("restored",[]):
             name="textures/lores/"+entry["name"]
