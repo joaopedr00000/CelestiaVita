@@ -142,7 +142,7 @@ void beginLog(){
     // EXCL prevents overwriting another launch even if RTC is invalid.
     for(unsigned location=0;location<2&&!sessionLog.active;++location){
         for(unsigned attempt=0;attempt<8&&!sessionLog.active;++attempt){
-            char name[64];std::snprintf(name,sizeof(name),"B20-%08x-%08x-%u.log",stamp,nonce,attempt);
+            char name[64];std::snprintf(name,sizeof(name),"B21-%08x-%08x-%u.log",stamp,nonce,attempt);
             char path[128];std::snprintf(path,sizeof(path),"%s/%s",location?"ux0:data":"ux0:data/CelestiaVita",name);
             createSink(sessionLog,path,SCE_O_EXCL);
         }
@@ -156,7 +156,7 @@ void beginLog(){
     }
     createSink(compatLog,compat,SCE_O_TRUNC);
     fullTrace=sceIoGetstat("ux0:data/CelestiaVita/trace.enable",&st)>=0;
-    char msg[256];std::snprintf(msg,sizeof(msg),"LOG_SESSION build=B20 file=%s rtc=%u nonce=%u",sessionLog.path,stamp,nonce);
+    char msg[256];std::snprintf(msg,sizeof(msg),"LOG_SESSION build=B21 file=%s rtc=%u nonce=%u",sessionLog.path,stamp,nonce);
     appendLocked(msg);
     appendLocked("LOG_REVISION " VITA_BUILD_REVISION);
     appendLocked(fullTrace?"DIAG detailed rendering trace enabled":"DIAG sampled render trace enabled");
@@ -167,7 +167,7 @@ std::vector<std::string> diagnosticLogRows(){
     std::vector<std::string> result;
     const LogSink& best=sessionLog.verified?sessionLog:compatLog.verified?compatLog:sessionLog;
     char msg[160];
-    result.push_back(best.verified?"B20: gravacao confirmada":"B20: ERRO NA GRAVACAO");
+    result.push_back(best.verified?"B21: gravacao confirmada":"B21: ERRO NA GRAVACAO");
     std::string path=best.path;
     size_t slash=path.find_last_of('/');
     result.push_back(path.empty()?"Nenhum arquivo criado":path.substr(0,slash+1));
@@ -265,11 +265,11 @@ bool loadingBegin(){
     }
     loadingBackground=readRawTexture("app0:loading/background.raw",512,512,GL_RGB);
     loadingText=readRawTexture("app0:loading/text.raw",1024,512,GL_RGBA);
-    if(!loadingBackground||!loadingText){log("B20: loading artwork unavailable");loadingEnd();return false;}
+    if(!loadingBackground||!loadingText){log("B21: loading artwork unavailable");loadingEnd();return false;}
     loadingEpoch=sceKernelGetProcessTimeWide();
     previousDots=3;
     loadingDraw();
-    log("B20: loading screen ready");
+    log("B21: loading screen ready");
     return true;
 }
 void loadingDraw(){
@@ -301,7 +301,7 @@ void loadingDraw(){
     glDisable(GL_BLEND);
     glDisable(GL_TEXTURE_2D);
     vglSwapBuffers(GL_FALSE);
-    char msg[80];std::snprintf(msg,sizeof(msg),"B20: loading frame dots=%u language=%u",dots+1,loadingLanguage);log(msg);
+    char msg[80];std::snprintf(msg,sizeof(msg),"B21: loading frame dots=%u language=%u",dots+1,loadingLanguage);log(msg);
 }
 void loadingEnd(){
     if(loadingBackground||loadingText){
@@ -317,7 +317,7 @@ void loadingEnd(){
     glMatrixMode(GL_MODELVIEW);glLoadIdentity();
     glColor4f(1,1,1,1);
     glEnable(GL_DEPTH_TEST);
-    log("B20: loading resources released");
+    log("B21: loading resources released");
 }
 
 bool start(){
@@ -331,14 +331,14 @@ bool start(){
     }
     sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG_WIDE);
     sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT,SCE_TOUCH_SAMPLING_STATE_START);
-    log("B20: entering vitaGL init (8 MiB legacy pool)");
+    log("B21: entering vitaGL init (8 MiB legacy pool)");
     vglInitExtended(8*1024*1024,960,544,32*1024*1024,SCE_GXM_MULTISAMPLE_NONE);
-    log("B20: vitaGL init returned");
+    log("B21: vitaGL init returned");
     const bool ok=glGetString(GL_VERSION)!=nullptr;
     log(ok?"vitaGL context ready":"vitaGL context unavailable");
     if (!ok) return false;
     char buf[160];
-    snprintf(buf,sizeof(buf),"B20: vitaGL free RAM=%u VRAM=%u",
+    snprintf(buf,sizeof(buf),"B21: vitaGL free RAM=%u VRAM=%u",
              (unsigned)vglMemFree(VGL_MEM_RAM),(unsigned)vglMemFree(VGL_MEM_VRAM));
     log(buf);
     const GLenum infoKeys[]={GL_VENDOR,GL_RENDERER,GL_VERSION};
