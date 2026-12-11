@@ -20,7 +20,9 @@ trap cleanup EXIT
 verified=0
 for attempt in 1 2 3; do
   echo "Resolving official Vita3K release (attempt $attempt)" | tee -a "$report/setup.log"
-  if ! curl -fsSL --retry 2 --max-time 60 -H 'Accept: application/vnd.github+json' 'https://api.github.com/repos/Vita3K/Vita3K/releases/tags/continuous' -o "$report/vita3k-release.json"; then continue; fi
+  auth=()
+  if [[ -n "${GITHUB_TOKEN:-}" ]]; then auth=(-H "Authorization: Bearer $GITHUB_TOKEN"); fi
+  if ! curl -fsSL --retry 2 --max-time 60 "${auth[@]}" -H 'Accept: application/vnd.github+json' 'https://api.github.com/repos/Vita3K/Vita3K/releases/tags/continuous' -o "$report/vita3k-release.json"; then continue; fi
   if ! python3 - "$report/vita3k-release.json" > "$report/vita3k-asset.txt" <<'PY'
 import json, re, sys
 r=json.load(open(sys.argv[1]))
