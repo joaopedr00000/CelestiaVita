@@ -203,12 +203,6 @@
     "Comete e asteroidi",
     "Kometen und Asteroiden"
   ],
-  "Other bodies / spacecraft": [
-    "Otros cuerpos / naves",
-    "Autres corps / sondes",
-    "Altri corpi / sonde",
-    "Andere Körper / Sonden"
-  ],
   "Name: ": [
     "Nombre: ",
     "Nom : ",
@@ -544,12 +538,6 @@
     "G/D : lettre   X : ajouter   Triangle : chercher",
     "S/D: lettera   X: aggiungi   Triangolo: cerca",
     "L/R: Zeichen   X: hinzufügen   Dreieck: suchen"
-  ],
-  "X Confirm    O Back    START Continue": [
-    "X Confirmar   O Volver   START Continuar",
-    "X Confirmer   O Retour   START Continuer",
-    "X Conferma   O Indietro   START Continua",
-    "X Bestätigen   O Zurück   START Weiter"
   ],
   "Object unavailable": [
     "Objeto no disponible",
