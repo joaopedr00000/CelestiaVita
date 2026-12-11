@@ -22,6 +22,7 @@ struct Pool {
     unsigned jobs=0;
     unsigned counts[4]={},cpu[4]={},sum[4]={};
     uint64_t elapsed[4]={},sums[4]={};
+    uint64_t waitSum=0,waitPeak=0,wallSum=0; unsigned windowBatches=0;
     unsigned batches=0;
 } pool;
 void consume(unsigned lane){
@@ -116,6 +117,7 @@ bool startStarWorkers(bool allowFourth){
 }
 bool parallelStarJobs(Task task,void* context,unsigned jobs){
     if(!pool.ready||jobs<pool.workers+1)return false;
+    const uint64_t batchStart=sceKernelGetProcessTimeWide();
     pool.task=task;pool.context=context;pool.jobs=jobs;
     pool.failed.store(false,std::memory_order_relaxed);
     pool.next.store(pool.workers+1,std::memory_order_relaxed);
@@ -123,14 +125,21 @@ bool parallelStarJobs(Task task,void* context,unsigned jobs){
     pool.epoch.fetch_add(1,std::memory_order_release);
     for(unsigned i=0;i<pool.workers;++i)sceKernelSignalSema(pool.wake[i],1);
     consume(0);
+    const uint64_t waitStart=sceKernelGetProcessTimeWide();
     for(unsigned i=0;i<pool.workers;++i){
         sceKernelWaitSema(pool.done[i],1,nullptr);
         if(!pool.completed[i].load(std::memory_order_acquire))pool.failed.store(true,std::memory_order_release);
     }
+    const uint64_t batchEnd=sceKernelGetProcessTimeWide();
+    const uint64_t waitUs=batchEnd-waitStart;
+    pool.waitSum+=waitUs;pool.wallSum+=batchEnd-batchStart;++pool.windowBatches;
+    if(waitUs>pool.waitPeak)pool.waitPeak=waitUs;
     ++pool.batches;
     for(unsigned i=0;i<=pool.workers;++i){pool.sum[i]+=pool.counts[i];pool.sums[i]+=pool.elapsed[i];}
     if(pool.batches==1||pool.batches%60==0){
         char msg[320];std::snprintf(msg,sizeof(msg),"CPUPOOL batches=%u lanes=%u cores=%u,%u,%u,%u jobs=%u,%u,%u,%u work_us=%llu,%llu,%llu,%llu",pool.batches,pool.workers+1,pool.cpu[0],pool.cpu[1],pool.cpu[2],pool.cpu[3],pool.sum[0],pool.sum[1],pool.sum[2],pool.sum[3],(unsigned long long)pool.sums[0],(unsigned long long)pool.sums[1],(unsigned long long)pool.sums[2],(unsigned long long)pool.sums[3]);log(msg);
+        std::snprintf(msg,sizeof(msg),"CPUPOOL_WAIT batches=%u count=%u wait_avg_us=%llu wait_peak_us=%llu wall_avg_us=%llu",pool.batches,pool.windowBatches,(unsigned long long)(pool.waitSum/pool.windowBatches),(unsigned long long)pool.waitPeak,(unsigned long long)(pool.wallSum/pool.windowBatches));log(msg);
+        pool.waitSum=pool.waitPeak=pool.wallSum=0;pool.windowBatches=0;
         for(unsigned i=0;i<4;++i){pool.sum[i]=0;pool.sums[i]=0;}
     }
     return !pool.failed.load(std::memory_order_acquire);
