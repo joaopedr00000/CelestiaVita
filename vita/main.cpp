@@ -44,6 +44,7 @@ const char* vitaTranslate(const char* key){return vita::localText(key,vita::loca
 namespace vita {
 static unsigned dsoSprites=0;
 void dsoLabRecord(unsigned n){dsoSprites+=n;}
+void reportRenderStages(unsigned frame);
 }
 namespace {
 // The same engine and renderer are exercised by the internal test mode.
@@ -354,6 +355,7 @@ int main(){
             sumWork=sumWait=peakWork=0;overBudget=0;
             continue;
         }
+        if(menuFrames)vita::reportRenderStages(frames);
         menuFrames=0;menuPeak=0;
         if(lab&&!labFinished&&frames>=10){
             Simulation& sim=*core->getSimulation();
@@ -482,6 +484,7 @@ int main(){
             vita::log(msg);
             std::snprintf(msg,sizeof(msg),"PACER frames=%u count=%u target=%u work_ms=%.3f sleep_ms=%.3f peak_work_ms=%.3f over_budget=%u",frames,sampled,limitLab?0u:30u,sumWork/div,sumWait/div,peakWork/1000.0,overBudget);
             vita::log(msg);
+            vita::reportRenderStages(frames);
             vita::logMemory();
             const Selection sel=core->getSimulation()->getSelection();
             if(!sel.empty()){
