@@ -10,6 +10,8 @@ import math
 from pathlib import Path
 import sys
 import struct
+import subprocess
+import tempfile
 import time
 import urllib.parse
 import urllib.request
@@ -37,7 +39,17 @@ def fetch(url):
 raw = fetch(source)
 assert hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()==blob
 assert raw[:4]==b"glTF"
-scene = trimesh.load(io.BytesIO(raw), file_type="glb", force="scene", process=False)
+# Decode KHR_draco_mesh_compression before handing data to trimesh.
+# Some trimesh releases read placeholder accessors and silently flatten meshes.
+with tempfile.TemporaryDirectory(prefix="voyager-draco-") as tmp:
+    src = Path(tmp) / "source.glb"
+    dst = Path(tmp) / "decoded.glb"
+    src.write_bytes(raw)
+    decoder = Path("work/draco/decode.mjs").resolve()
+    subprocess.run(["node", str(decoder), str(src), str(dst)], check=True)
+    decoded = dst.read_bytes()
+    assert decoded[:4] == b"glTF"
+    scene = trimesh.load(io.BytesIO(decoded), file_type="glb", force="scene", process=False)
 meshes=[]
 for node in scene.graph.nodes_geometry:
     transform, name=scene.graph[node]

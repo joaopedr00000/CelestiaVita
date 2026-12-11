@@ -39,7 +39,11 @@ jobs:
           git -C work/modern-content checkout --detach FETCH_HEAD
           /usr/bin/python3 vita/import_modern_content.py work/upstream work/modern-content work/build-report
       - name: Import NASA Voyager models and JPL trajectories
-        run: /usr/bin/python3 vita/import_voyager.py work/upstream work/build-report
+        run: |
+          mkdir -p work/draco
+          npm install --prefix work/draco --no-audit --no-fund --ignore-scripts @gltf-transform/core@4.1.1 @gltf-transform/extensions@4.1.1 draco3dgltf@1.5.7
+          cp vita/decode_voyager.mjs work/draco/decode.mjs
+          /usr/bin/python3 vita/import_voyager.py work/upstream work/build-report
       - name: Optimize and verify Hubble CMOD on host
         run: python3 vita/optimize_hubble.py work/upstream work/build-report
       - name: Prepare localized loading artwork
