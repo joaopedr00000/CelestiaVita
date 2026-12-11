@@ -58,6 +58,8 @@ jobs:
           head -n 28 vita/thirdparty/picojson.h > work/upstream/loading/picojson-LICENSE.txt
           g++ -std=c++11 -Wall -Wextra vita/addon_safe_test.cpp -o work/addon-safe-test
           work/addon-safe-test
+          g++ -std=c++11 -Wall -Wextra vita/online_catalog_test.cpp -o work/online-catalog-test
+          work/online-catalog-test
       - name: Generate six-language engine message catalog
         run: python3 vita/make_locale.py work/upstream vita/locale_generated.h
       - name: Validate sphere batch topology on host
