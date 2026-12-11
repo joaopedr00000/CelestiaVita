@@ -234,7 +234,7 @@ std::vector<std::string> NavigationUI::rows()const{
         case Language:return {tr("System language (auto)","Idioma do sistema (auto)"),"English","Português (Brasil)","Español","Français","Italiano","Deutsch"};
         case Advanced:return {tr("View logs","Visualizar logs"),tr("Detailed trace (restart): ","Log detalhado (reiniciar): ")+(exists(tracePath)?"ON":"OFF"),tr("GPU sync test (restart): ","Teste sincronização GPU (reiniciar): ")+(exists(syncPath)?"ON":"OFF"),tr("Multicore: automatic","Multicore: automático"),tr("CPU3: automatic when available","CPU3: automático se disponível"),tr("Restore diagnostic defaults","Restaurar diagnóstico padrão")};
         case Logs:return logLines;
-        case About:return {"Celestia Vita B20","Celestia 1.6.4 / GPL-2.0-or-later","PS Vita / 960 x 544",tr("Native astronomy simulator","Simulador astronômico nativo"),tr("Original Celestia Development Team","Equipe original Celestia"),tr("Vita port / Cangacodev","Port Vita / Cangacodev"),"github.com/joaopedr00000/CelestiaVita"};
+        case About:return {"Celestia Vita B21","Celestia 1.6.4 / GPL-2.0-or-later","PS Vita / 960 x 544",tr("Native astronomy simulator","Simulador astronômico nativo"),tr("Original Celestia Development Team","Equipe original Celestia"),tr("Vita port / Cangacodev","Port Vita / Cangacodev"),"github.com/joaopedr00000/CelestiaVita"};
         case Exit:return {tr("No","Não"),tr("Yes, exit","Sim, sair")};
         default:return {};
     }
@@ -498,7 +498,7 @@ bool NavigationUI::selfTest(){
     if(paused()||sim.getPauseState()||sim.getTimeScale()!=1.0||std::abs(sim.getTime()-currentTdb())>2.0/86400.0)return false;
     log("LAB PASS real time synchronization");
     open(Logs);
-    if(logLines.size()<8||logLines[0]!="B20: gravacao confirmada")return false;
+    if(logLines.size()<8||logLines[0]!="B21: gravacao confirmada")return false;
     draw();close();log("LAB PASS current session log viewer");
     return true;
 }
