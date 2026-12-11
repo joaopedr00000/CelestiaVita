@@ -317,7 +317,7 @@ if 'Vita parallel ranges' not in s:
 #include <cstdio>
 #include <functional>
 #include "neon_lab.h"
-namespace vita { bool parallelStarJobs(void(*)(void*,unsigned),void*,unsigned); unsigned starJobGranularity(); void log(const char*); }
+namespace vita { bool parallelStarJobs(void(*)(void*,unsigned),void*,unsigned,bool(*)(void*,unsigned)); unsigned starJobGranularity(); void log(const char*); }
 template<> void StarOctree::processVisibleObjects(StarHandler&, const Point3f&, const Planef*, float, float) const;
 namespace {
 struct VitaVisibleStar { const Star* star; float distance,mag; };
@@ -343,6 +343,10 @@ struct VitaStarQuery {
     Planef cachedPlanes[5];
     float cachedScale=0;
 };
+bool vitaStarBounded(void* ctx,unsigned i){
+    const auto& job=static_cast<VitaStarQuery*>(ctx)->jobs[i];
+    return !job.subtree&&job.count<=128;
+}
 void vitaStarTask(void* ctx,unsigned i) {
     VitaStarQuery& q=*static_cast<VitaStarQuery*>(ctx);
     const VitaStarJob& job=q.jobs[i];
@@ -437,7 +441,7 @@ void vitaStarTask(void* ctx,unsigned i) {
         {
             if(q.result.size()<q.jobs.size())q.result.resize(q.jobs.size());
             for(unsigned i=0;i<q.jobs.size();++i)q.result[i].hits.clear();
-            if(vita::parallelStarJobs(vitaStarTask,&q,(unsigned)q.jobs.size()))
+            if(vita::parallelStarJobs(vitaStarTask,&q,(unsigned)q.jobs.size(),vitaStarBounded))
             {
                 ++queries;
                 if(!checked)
