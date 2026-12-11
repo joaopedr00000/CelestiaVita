@@ -360,7 +360,7 @@ int main(){
         old=now;
         if(ui.quitting())break;
         if(ui.paused()){
-            if(measureLog){vita::setLogMeasurement(false);measureLog=false;benchSamples.clear();benchPreviousFrame=0;benchCPU=benchDraw=benchSwap=benchSync=0;}
+            if(measureLog){vita::setLogMeasurement(false);measureLog=false;benchSamples.clear();benchPreviousFrame=0;benchMisses=0;benchCPU=benchDraw=benchSwap=benchSync=0;}
             previousFrame=0;cadence.clear();
             // No tick or simulation update while the menu is open.
             if(!menuEntered){core->draw();frozenMenu=vita::freezeMenuBackground();menuEntered=true;}
@@ -513,7 +513,7 @@ int main(){
         sumWork+=workUs;sumWait+=frameEnd-workEnd;
         if(benchActive&&frames-benchBegin>180){
             if(hubbleBench){
-                const auto& sim=*core->getSimulation();const auto sel=sim.getSelection();
+                auto& sim=*core->getSimulation();const auto sel=sim.getSelection();
                 const double m=1000.0*astro::microLightYearsToKilometers((sim.getObserver().getPosition()-sel.getPosition(sim.getTime())).length());
                 if(!std::isfinite(m)||std::abs(m-35.0)>0.5){vita::setLogMeasurement(false);measureLog=false;vita::log("BENCH FAIL Hubble distance outside 35m +/-0.5m");benchDone=true;benchActive=false;continue;}
             }
