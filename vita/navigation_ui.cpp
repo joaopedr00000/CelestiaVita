@@ -208,7 +208,7 @@ std::string NavigationUI::title()const{
         case Restore:return tr("Restore original controls","Restaurar controles originais");
         case Language:return tr("Language","Idioma");
         case Advanced:return tr("Advanced diagnostics","Configurações avançadas");
-        case Logs:return "port.log";
+        case Logs:return tr("Current session log","Log da sessao atual");
         case About:return tr("About","Sobre");
         case Exit:return tr("Exit Celestia?","Sair do Celestia?");
         default:return "";
@@ -234,7 +234,7 @@ std::vector<std::string> NavigationUI::rows()const{
         case Language:return {tr("System language (auto)","Idioma do sistema (auto)"),"English","Português (Brasil)","Español","Français","Italiano","Deutsch"};
         case Advanced:return {tr("View logs","Visualizar logs"),tr("Detailed trace (restart): ","Log detalhado (reiniciar): ")+(exists(tracePath)?"ON":"OFF"),tr("GPU sync test (restart): ","Teste sincronização GPU (reiniciar): ")+(exists(syncPath)?"ON":"OFF"),tr("Multicore: automatic","Multicore: automático"),tr("CPU3: automatic when available","CPU3: automático se disponível"),tr("Restore diagnostic defaults","Restaurar diagnóstico padrão")};
         case Logs:return logLines;
-        case About:return {"Celestia Vita B19","Celestia 1.6.4 / GPL-2.0-or-later","PS Vita / 960 x 544",tr("Native astronomy simulator","Simulador astronômico nativo"),tr("Original Celestia Development Team","Equipe original Celestia"),tr("Vita port / Cangacodev","Port Vita / Cangacodev"),"github.com/joaopedr00000/CelestiaVita"};
+        case About:return {"Celestia Vita B20","Celestia 1.6.4 / GPL-2.0-or-later","PS Vita / 960 x 544",tr("Native astronomy simulator","Simulador astronômico nativo"),tr("Original Celestia Development Team","Equipe original Celestia"),tr("Vita port / Cangacodev","Port Vita / Cangacodev"),"github.com/joaopedr00000/CelestiaVita"};
         case Exit:return {tr("No","Não"),tr("Yes, exit","Sim, sair")};
         default:return {};
     }
@@ -243,7 +243,7 @@ std::string NavigationUI::footer()const{return page==Search?tr("Left/Right: char
 void NavigationUI::open(Page p){
     if(page==None){savedPause=core.getSimulation()->getPauseState();core.getSimulation()->setPauseState(true);log("MENU pause entered");}
     page=p;row=0;
-    if(p==Logs){std::ifstream f("ux0:data/CelestiaVita/port.log");logLines.clear();std::string line;while(std::getline(f,line)){if(logLines.size()>=64)logLines.erase(logLines.begin());logLines.push_back(line.substr(0,48));}if(logLines.empty())logLines.push_back(tr("No log","Sem log"));row=logLines.size()-1;}
+    if(p==Logs){logLines=diagnosticLogRows();row=0;}
 }
 void NavigationUI::close(){page=None;core.getSimulation()->setPauseState(savedPause);core.vitaResetClock();triangleStart=0;triangleLong=false;touchMoved=true;touchPinched=true;log("MENU resumed");}
 void NavigationUI::back(){
