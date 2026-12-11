@@ -9,6 +9,7 @@ import json
 import math
 from pathlib import Path
 import sys
+import struct
 import time
 import urllib.parse
 import urllib.request
@@ -44,7 +45,25 @@ for node in scene.graph.nodes_geometry:
     mesh.apply_transform(transform)
     if len(mesh.faces): meshes.append(mesh)
 assert meshes, "No NASA model geometry"
+# Check decoded geometry against the actual 3-D bounds in the GLB.
+# Model B's nodes use uniform scales; none has a degenerate transform.
+all_vertices=np.concatenate([np.asarray(mesh.vertices,dtype=np.float64) for mesh in meshes])
+lo=all_vertices.min(axis=0); hi=all_vertices.max(axis=0); span=hi-lo
+expected=np.array([7.7522,11.0376,16.9091])
+assert np.allclose(span,expected,rtol=.015,atol=.03), f"Draco decoded bounds mismatch: {span}, expected {expected}"
+center=(lo+hi)*.5
+unit_scale=2.0/span.max()
+normalized_span=span*unit_scale
+print("VOYAGER decoded model bounds",span.tolist(),"normalized",normalized_span.tolist(),flush=True)
+# Binary CMOD avoids decimal token conversion in the legacy ARM loader.
 materials=[]; groups=[]; triangle_count=0
+binary_materials=[]; binary_meshes=[]
+def token(*values): return struct.pack("<"+"h"*len(values),*values)
+def u32(*values): return struct.pack("<"+"I"*len(values),*values)
+def flt(*values): return struct.pack("<"+"f"*len(values),*values)
+def string(value):
+    data=value.encode("utf-8")
+    return token(5,len(data))+data
 for i, mesh in enumerate(meshes):
     visual=mesh.visual
     material=getattr(visual,"material",None)
@@ -64,6 +83,8 @@ for i, mesh in enumerate(meshes):
     uv=np.asarray(uv) if uv is not None else None
     textured=image is not None and uv is not None and uv.shape==(len(mesh.vertices),2)
     mat=["material","diffuse "+" ".join(f"{x:.7g}" for x in rgba[:3])]
+    binary=token(1001,1003,7)+flt(*rgba[:3])
+    if len(rgba)>=4 and rgba[3]<1: binary+=token(1006,1)+flt(rgba[3])
     if len(rgba)>=4 and rgba[3]<1: mat.append(f"opacity {rgba[3]:.7g}")
     if textured:
         name=f"voyager_{i}.png"
@@ -71,8 +92,10 @@ for i, mesh in enumerate(meshes):
         image.thumbnail((1024,1024))
         image.save(out/"textures/lores"/name)
         mat.append('texture0 "'+name+'"')
+        binary+=token(1007,0)+string(name)
     mat.append("end_material")
     materials.append("\n".join(mat))
+    binary_materials.append(binary+token(1002))
     vertices=np.asarray(mesh.vertices); normals=np.asarray(mesh.vertex_normals)
     assert np.isfinite(vertices).all() and np.isfinite(normals).all()
     faces=np.asarray(mesh.faces)
@@ -84,6 +107,10 @@ for i, mesh in enumerate(meshes):
         assert len(unique)<=60000
         arr=np.column_stack((vertices[unique],normals[unique],uv[unique] if textured else np.empty((len(unique),0))))
         assert np.isfinite(arr).all()
+        # Exact original positions; the engine applies one uniform normalization.
+        payload=arr.astype("<f4").tobytes()
+        desc=token(1009,1011,0,2,3,2)+(token(5,1) if textured else b"")+token(1012,1013)
+        binary_meshes.append(desc+u32(len(unique))+payload+token(0)+u32(i,len(inverse))+inverse.astype("<u4").tobytes()+token(1010))
         text=["mesh","vertexdesc","position f3","normal f3"]
         if textured: text.append("texcoord0 f2")
         text.extend(["end_vertexdesc",f"vertices {len(unique)}"])
@@ -94,7 +121,10 @@ for i, mesh in enumerate(meshes):
         groups.append("\n".join(text))
         triangle_count+=len(batch)
 assert triangle_count==sum(len(x.faces) for x in meshes) and triangle_count>100
-(out/"models/voyager.cmod").write_text("#celmodel__ascii\n"+"\n".join(materials+groups)+"\n")
+(out/"models/voyager.cmod").write_bytes(b"#celmodel_binary"+b"".join(binary_materials+binary_meshes))
+# Save independent evidence of the decoded source geometry for comparison
+# with the runtime bounds (do not package a duplicate model).
+(report/"voyager-bounds.json").write_text(json.dumps({"minimum":lo.tolist(),"maximum":hi.tolist(),"span":span.tolist(),"normalized_span":normalized_span.tolist(),"triangles":triangle_count},indent=2))
 
 def vectors(code, start, stop, step):
     params={"format":"text","COMMAND":code,"OBJ_DATA":"NO","MAKE_EPHEM":"YES",
@@ -139,7 +169,7 @@ for number,code,start in [(1,"-31","1977-09-06"),(2,"-32","1977-08-21")]:
     evidence[str(number)]={"samples":len(rows),"first_jd_tdb":rows[0][0],"last_jd_tdb":rows[-1][0],"queries":[u1,u2],"response_sha256":[h1,h2]}
 (out/"voyager.ssc").write_text("\n\n".join(catalog)+"\n")
 (out/"CREDITS.txt").write_text("Geometry: NASA/Michael D. Carbajal, Voyager Probe (B).\nNASA 3D Resources: https://github.com/nasa/NASA-3D-Resources\nUsage: https://www.nasa.gov/nasa-brand-center/images-and-media\nConverted to legacy Celestia CMOD; no NASA endorsement.\nPositions: NASA/JPL Horizons; sampled heliocentric J2000 ecliptic vectors.\nVisual radius estimated for model scale; attitude fixed, not telemetry.\nDaily early mission samples do not reproduce closest flybys exactly.\nFuture ephemerides are predictions, not observations.\n")
-manifest={"source":source,"source_git_blob":blob,"triangles":triangle_count,"meshes":len(meshes),"trajectories":evidence,
+manifest={"source":source,"source_git_blob":blob,"triangles":triangle_count,"meshes":len(meshes),"source_span":span.tolist(),"normalized_span":normalized_span.tolist(),"format":"binary-cmod","trajectories":evidence,
           "files":{str(p.relative_to(root)):hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(out.rglob("*")) if p.is_file()}}
 (root/"content-credits"/"voyager.json").write_text(json.dumps(manifest,indent=2))
 (report/"voyager.json").write_text(json.dumps(manifest,indent=2))

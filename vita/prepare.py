@@ -1664,8 +1664,13 @@ static bool vitaDrawVoyager(Model* model,const Point3f& pos,
                             const LightingState& ls,bool physical)
 {
     if(!model||!model->isNormalized()||radius<=0||nearKm<=0||farKm<=nearKm)return false;
-    const Mat3f view=(~camera).toMatrix3();
-    const Mat3f local=orientation.toMatrix3();
+    Quatf c=camera, q=orientation;
+    const float cn=c.normalize(),qn=q.normalize();
+    if(!std::isfinite(cn)||!std::isfinite(qn)||cn<1e-6f||qn<1e-6f)return false;
+    const Mat3f view=(~c).toMatrix3();
+    const Mat3f local=q.toMatrix3();
+    const float sourceAspect=aspect;
+    aspect=960.0f/544.0f;
     const Point3f center=pos*view;
     const float nearM=nearKm*1000.0f,farM=farKm*1000.0f;
     // Explicitly reset buffer bindings, arrays, texture and matrix state.
@@ -1678,12 +1683,16 @@ static bool vitaDrawVoyager(Model* model,const Point3f& pos,
     vita::bindModelBuffer(GL_ARRAY_BUFFER_ARB,0);
     vita::bindModelBuffer(GL_ELEMENT_ARRAY_BUFFER_ARB,0);
     glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();
-    gluPerspective(fov,aspect,nearM,farM);
+    const float focal=1.0f/std::tan(fov*3.14159265358979323846f/360.0f);
+    const GLfloat projection[16]={focal/aspect,0,0,0, 0,focal,0,0, 0,0,-(farM+nearM)/(farM-nearM),-1, 0,0,-2*farM*nearM/(farM-nearM),0};
+    glLoadMatrixf(projection);
     glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();
     glDisableClientState(GL_NORMAL_ARRAY);glDisableClientState(GL_COLOR_ARRAY);
     glEnableClientState(GL_VERTEX_ARRAY);
     static std::vector<float> positions,uvs,colors,eye;
     unsigned triangles=0,groups=0;
+    float lo[3]={1e30f,1e30f,1e30f},hi[3]={-1e30f,-1e30f,-1e30f};
+    float elo[3]={1e30f,1e30f,1e30f},ehi[3]={-1e30f,-1e30f,-1e30f};
     float minZ=1e30f,maxZ=-1e30f,minX=1e30f,maxX=-1e30f,minY=1e30f,maxY=-1e30f;
     const float cot=1.0f/std::tan(fov*3.14159265358979323846f/360.0f);
     for(unsigned mi=0;model->getMesh(mi);++mi){
@@ -1698,11 +1707,18 @@ static bool vitaDrawVoyager(Model* model,const Point3f& pos,
         eye.resize(nv*3u);
         for(unsigned j=0;j<nv;++j){
             float p[3];std::memcpy(p,data+j*desc.stride+pa.offset,sizeof(p));
-            const Point3f rotated=Point3f(p[0]*radius,p[1]*radius,p[2]*radius)*local;
-            const Point3f e=rotated*view;
-            eye[j*3]=(e.x+center.x)*1000.0f;
-            eye[j*3+1]=(e.y+center.y)*1000.0f;
-            eye[j*3+2]=(e.z+center.z)*1000.0f;
+            // Explicit double precision dot products. Check all three source
+            // and transformed dimensions, not just the triangle count.
+            double world[3]={0,0,0};
+            for(unsigned a=0;a<3;++a){
+                lo[a]=std::min(lo[a],p[a]);hi[a]=std::max(hi[a],p[a]);
+                for(unsigned b=0;b<3;++b)world[a]+=double(p[b])*double(local[b][a])*double(radius);
+            }
+            for(unsigned a=0;a<3;++a){
+                double e=0;for(unsigned b=0;b<3;++b)e+=world[b]*double(view[b][a]);
+                const float value=float((e+double(center[a]))*1000.0);
+                eye[j*3+a]=value;elo[a]=std::min(elo[a],value);ehi[a]=std::max(ehi[a],value);
+            }
             const float z=eye[j*3+2];
             minZ=std::min(minZ,z);maxZ=std::max(maxZ,z);
             if(z<-nearM){
@@ -1760,6 +1776,7 @@ static bool vitaDrawVoyager(Model* model,const Point3f& pos,
     glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
     for(unsigned i=0;i<5;++i)if(oldCaps[i])glEnable(caps[i]);else glDisable(caps[i]);
     if(vita::traceRender()){
+        char bounds[300];std::snprintf(bounds,sizeof(bounds),"VOYAGER_BOUNDS source=%.6f,%.6f,%.6f eye_m=%.6f,%.6f,%.6f camera_norm=%.6f body_norm=%.6f det=%.6f,%.6f aspect=%.6f fixed=%.6f fov=%.6f",hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2],ehi[0]-elo[0],ehi[1]-elo[1],ehi[2]-elo[2],cn,qn,view.determinant(),local.determinant(),sourceAspect,aspect,fov);vita::log(bounds);
         char msg[250];std::snprintf(msg,sizeof(msg),"VOYAGER_CPU_DRAW triangles=%u groups=%u center_m=%.4f,%.4f,%.4f z_m=%.4f..%.4f ndc_x=%.4f..%.4f ndc_y=%.4f..%.4f",triangles,groups,center.x*1000,center.y*1000,center.z*1000,minZ,maxZ,minX,maxX,minY,maxY);vita::log(msg);
     }
     vita::glCheckpoint("voyager_cpu_draw");
