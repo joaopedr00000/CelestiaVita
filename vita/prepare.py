@@ -1649,6 +1649,49 @@ if 'Vita B22 enable static buffer trial' not in t:
     t='namespace vita { bool hubbleBufferTrial(); }\n'+t
     f.write_text(t)
 
+# B26: Voyager close inspection in metre-scale GPU coordinates. Celestia
+# remains in km (including all navigation, physical radii and ephemerides).
+# Scale view-space position and clip planes by the same positive factor:
+# perspective NDC, apparent size, and depth order are mathematically invariant.
+# Scope to the twins; restore both matrices and face-culling state afterwards.
+f=root/'src/celengine/render.cpp'
+t=f.read_text()
+anchor='''        renderObject(pos, distance, now,
+                     cameraOrientation, nearPlaneDistance, farPlaneDistance,
+                     rp, lights);'''
+assert t.count(anchor)==1, "Voyager body draw anchor"
+t=t.replace(anchor,'''        const bool voyagerNear = rp.geometry != InvalidResource &&
+            distance < 1.0f && (body.getName()=="Voyager 1" || body.getName()=="Voyager 2");
+        if(voyagerNear){
+            const float units=1000.0f;
+            const GLboolean wasCull=glIsEnabled(GL_CULL_FACE);
+            glMatrixMode(GL_PROJECTION);
+            glPushMatrix();
+            glLoadIdentity();
+            gluPerspective(fov, (float)windowWidth/(float)windowHeight,
+                           nearPlaneDistance*units, farPlaneDistance*units);
+            glMatrixMode(GL_MODELVIEW);
+            glPushMatrix();
+            glScalef(units,units,units);
+            // The original GLTF model includes thin panels and antennas.
+            // Treat its surfaces as two-sided in this compatibility path.
+            glDisable(GL_CULL_FACE);
+            renderObject(pos,distance,now,cameraOrientation,
+                         nearPlaneDistance,farPlaneDistance,rp,lights);
+            if(wasCull)glEnable(GL_CULL_FACE);else glDisable(GL_CULL_FACE);
+            glMatrixMode(GL_MODELVIEW);
+            glPopMatrix();
+            glMatrixMode(GL_PROJECTION);
+            glPopMatrix();
+            glMatrixMode(GL_MODELVIEW);
+            if(vita::traceRender()){
+                char msg[140];std::snprintf(msg,sizeof(msg),"VOYAGER_METRE_DRAW distance_m=%.4f near_m=%.5f far_m=%.5f",distance*units,nearPlaneDistance*units,farPlaneDistance*units);vita::log(msg);
+            }
+        }else{
+'''+anchor+'''
+        }''',1)
+f.write_text(t)
+
 # B14 engine HUD translation.
 f=root/'src/celutil/util.h'
 t=f.read_text()
