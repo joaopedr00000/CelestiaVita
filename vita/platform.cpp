@@ -61,6 +61,7 @@ void glCheckpoint(const char* phase){
         }
     }
 }
+bool preloadBudgetAvailable(){return vglMemFree(VGL_MEM_VRAM)>40u*1024u*1024u&&vglMemFree(VGL_MEM_RAM)>32u*1024u*1024u;}
 void logMemory(){
     char msg[256];
     std::snprintf(msg,sizeof(msg),"MEMORY frame=%u vitaGL_RAM_free=%u vitaGL_VRAM_free=%u",diagFrame,(unsigned)vglMemFree(VGL_MEM_RAM),(unsigned)vglMemFree(VGL_MEM_VRAM));
