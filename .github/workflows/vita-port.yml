@@ -55,7 +55,7 @@ jobs:
             vdpm libjpeg-turbo
             vdpm libpng
             vdpm libintl
-            cmake -S vita -B work/build -DUPSTREAM_DIR=/workspace/work/upstream -DDESKTOP_GL_HEADERS=/workspace/work/gl-headers -DLUA_DIR=/workspace/work/lua-5.3.6/src -DCMAKE_BUILD_TYPE=Release
+            cmake -S vita -B work/build -DUPSTREAM_DIR=/workspace/work/upstream -DDESKTOP_GL_HEADERS=/workspace/work/gl-headers -DLUA_DIR=/workspace/work/lua-5.3.6/src -DCMAKE_BUILD_TYPE=Release -DVITA_BUILD_REVISION=${{ github.sha }}
             cmake --build work/build --parallel 4 -- -k
             arm-vita-eabi-objdump -d work/build/CMakeFiles/celestia_vita.dir/neon_lab.cpp.obj > work/build-report/neon-disassembly.txt
             grep -E "v(mul|sub|add)\\.f32[[:space:]]+q[0-9]+" work/build-report/neon-disassembly.txt
