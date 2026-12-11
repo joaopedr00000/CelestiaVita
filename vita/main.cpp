@@ -76,6 +76,7 @@ void warmSolarTextures(Simulation& sim){
     const auto start=sceKernelGetProcessTimeWide();
     unsigned loaded=0;
     for(const auto* path:paths){
+        if(!vita::preloadBudgetAvailable()){vita::log("PRELOAD stopped at memory reserve");break;}
         auto sel=sim.findObjectFromPath(path);
         auto* body=sel.body();
         if(!body)continue;
@@ -372,6 +373,7 @@ int main(){
         if(menuEntered){benchPreviousFrame=0;vita::releaseFrozenMenuBackground();vita::reportRenderStages(frames);vita::reportModels(frames);menuEntered=frozenMenu=false;}
         menuFrames=0;menuPeak=0;
         if(bench&&!benchDone&&frames>=10&&!benchActive){
+            if(benchIndex<benchCount)core->getSimulation()->setTime(benchIndex==7?2446470.5:2461385.675);
             if(benchIndex>=benchCount){benchDone=true;vita::log("BENCH complete");}
             else if(!ui.labSelect(benchCases[benchIndex],true)){char msg[160];std::snprintf(msg,sizeof(msg),"BENCH skip missing=%s",benchCases[benchIndex++]);vita::log(msg);}
             else{
