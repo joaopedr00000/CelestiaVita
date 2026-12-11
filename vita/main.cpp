@@ -139,7 +139,8 @@ bool catalogTest(Simulation& sim){
         "Sol/Earth/Moon/Apollo 16","Sol/Earth/Moon/Apollo 17","Sol/Earth/Friendship 7",
         "Sol/Earth/Aurora 7","Sol/Earth/Gemini 3","Sol/Earth/Gemini 12",
         "Sol/Earth/Mir","Sol/Earth/Skylab","Sol/Saturn/Cassini",
-        "Sol/Saturn/Titan/Huygens","Sol/Jupiter/Galileo","Sol/Jupiter/Galileo/Galileo Probe"
+        "Sol/Saturn/Titan/Huygens","Sol/Jupiter/Galileo","Sol/Jupiter/Galileo/Galileo Probe",
+        "Sol/Voyager 1","Sol/Voyager 2"
     };
     for(const char* path:added){
         Selection obj=sim.findObjectFromPath(path);

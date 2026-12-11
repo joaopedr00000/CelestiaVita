@@ -122,7 +122,7 @@ if [[ "$(basename "$vpk")" == *0.3-test* || "$(basename "$vpk")" == *0.[456789]-
   fi
   grep -q 'CPU LAB PASS all journeys' "$report/cpu-port.log"
   test "$(grep -c "LAB PASS catalog" "$report/cpu-port.log")" -eq 12
-  test "$(grep -c "LAB PASS expanded object" "$report/cpu-port.log")" -eq 18
+  test "$(grep -c "LAB PASS expanded object" "$report/cpu-port.log")" -eq 20
   grep -q 'LAB PASS time controls' "$report/cpu-port.log"
   grep -q 'LAB PASS Moon' "$report/cpu-port.log"
   if [[ "$(basename "$vpk")" == *0.[456789]-test* || "$(basename "$vpk")" == *0.[12][0-9]-test* ]]; then
@@ -258,7 +258,7 @@ if [[ "$lab" == 1 ]]; then
   done
   grep -q "LAB PASS all planet journeys" "$log"
   test "$(grep -c "LAB PASS catalog" "$log")" -eq 12
-  test "$(grep -c "LAB PASS expanded object" "$log")" -eq 18
+  test "$(grep -c "LAB PASS expanded object" "$log")" -eq 20
   if [[ "$(basename "$vpk")" == *0.[456789]-test* || "$(basename "$vpk")" == *0.[12][0-9]-test* ]]; then
     expected_journeys=22
     if [[ "$(basename "$vpk")" == *0.24-test* ]]; then

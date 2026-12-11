@@ -20,7 +20,7 @@ jobs:
       - name: Fetch pinned original engine and GL declarations
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgl-dev libglu1-mesa-dev python3-pil imagemagick fonts-dejavu-core gettext
+          sudo apt-get install -y libgl-dev libglu1-mesa-dev python3-pil python3-trimesh python3-numpy imagemagick fonts-dejavu-core gettext
           mkdir -p work/gl-headers
           cp -r /usr/include/GL work/gl-headers/
           git clone --depth 1 --branch 1.6.4 https://github.com/CelestiaProject/Celestia.git work/upstream
@@ -38,6 +38,8 @@ jobs:
           git -C work/modern-content fetch --depth 1 origin 29b6d4bd6ac4792deffeada5444625a0a9de11df
           git -C work/modern-content checkout --detach FETCH_HEAD
           /usr/bin/python3 vita/import_modern_content.py work/upstream work/modern-content work/build-report
+      - name: Import NASA Voyager models and JPL trajectories
+        run: /usr/bin/python3 vita/import_voyager.py work/upstream work/build-report
       - name: Optimize and verify Hubble CMOD on host
         run: python3 vita/optimize_hubble.py work/upstream work/build-report
       - name: Prepare localized loading artwork

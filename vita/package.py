@@ -90,6 +90,13 @@ with zipfile.ZipFile(output) as z:
             name="textures/lores/"+entry["name"]
             assert hashlib.sha256(z.read(name)).hexdigest()==entry["sha256"], "Model material changed: "+name
         print("Verified literal model materials:",len(materials.get("restored",[])),"unresolved:",len(materials.get("unresolved",[])))
+    assert "content-credits/voyager.json" in z.namelist(), "Missing Voyager catalog"
+    import json
+    voyager=json.loads(z.read("content-credits/voyager.json"))
+    assert set(voyager["trajectories"])=={"1","2"} and voyager["triangles"]>100
+    for name,digest in voyager["files"].items():
+        assert hashlib.sha256(z.read(name)).hexdigest()==digest, "Voyager asset mismatch: "+name
+    print("Verified Voyager models and both sampled trajectories")
     if "content-credits/hubble-offline.json" in z.namelist():
         import json
         hubble=json.loads(z.read("content-credits/hubble-offline.json"))
