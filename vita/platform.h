@@ -34,6 +34,8 @@ std::vector<std::string> diagnosticLogRows();
 void diagnosticFrame(unsigned frame);
 void glCheckpoint(const char* phase);
 bool traceRender();
+int hubbleModelMode();
+void setLogMeasurement(bool active);
 void logMemory();
 bool preloadBudgetAvailable();
 bool startStarWorkers(bool allowFourth);
