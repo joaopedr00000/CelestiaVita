@@ -56,7 +56,7 @@ const PlanetCase planets[] = {
     {"Sol/Mercury",2439.4},{"Sol/Venus",6051.8},{"Sol/Earth",6378.1366},
     {"Sol/Mars",3396.19},{"Sol/Jupiter",71488},{"Sol/Saturn",60268},
     {"Sol/Uranus",25556.6},{"Sol/Neptune",24760.6},{"Sol/Pluto",1188.3},
-    {"Sol/Earth/ISS",0},{"Sol/Neptune/Larissa",0}
+    {"Sol/Earth/ISS",0},{"Sol/Earth/Hubble",0},{"Sol/Neptune/Larissa",0}
 };
 constexpr unsigned planetCount=sizeof(planets)/sizeof(planets[0]);
 struct DSOCase {const char* name;const char* kind;bool sprites;};
