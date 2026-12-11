@@ -551,12 +551,6 @@
     "X Conferma   O Indietro   START Continua",
     "X Bestätigen   O Zurück   START Weiter"
   ],
-  "No log": [
-    "Sin registro",
-    "Aucun journal",
-    "Nessun registro",
-    "Kein Protokoll"
-  ],
   "Object unavailable": [
     "Objeto no disponible",
     "Objet indisponible",
@@ -586,5 +580,11 @@
     "Pas de surface solide",
     "Nessuna superficie solida",
     "Keine feste Oberfläche"
+  ],
+  "Current session log": [
+    "Registro de sesión actual",
+    "Journal de la session actuelle",
+    "Registro della sessione corrente",
+    "Protokoll der aktuellen Sitzung"
   ]
 }
