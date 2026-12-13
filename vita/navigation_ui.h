@@ -3,6 +3,7 @@
 #include "platform.h"
 #include "addon_manager.h"
 #include "rocket_physics.h"
+#include "rocket_hangar.h"
 #include <celengine/univcoord.h>
 #include <celengine/selection.h>
 #include <celestia/celestiacore.h>
@@ -24,10 +25,12 @@ public:
     bool selfTest();
     bool labSelect(const char* name,bool follow=false);
 private:
-    enum Page {None,Overlay,Sidebar,Info,Camera,Speed,Subsystem,Scripts,Addons,AddonStore,AddonDetail,AddonTransfer,AddonRestart,OnlineHub,OnlineContent,Guides,GuideSteps,Eclipses,EclipseResults,Pause,Catalog,Objects,Search,Results,Favorites,Settings,Navigation,Controls,Remap,Capture,Restore,Language,Advanced,Logs,About,Exit,RocketSelect};
+    enum Page {None,Overlay,Sidebar,Info,Camera,Speed,Subsystem,Scripts,Addons,AddonStore,AddonDetail,AddonTransfer,AddonRestart,OnlineHub,OnlineContent,Guides,GuideSteps,Eclipses,EclipseResults,Pause,Catalog,Objects,Search,Results,Favorites,Settings,Navigation,Controls,Remap,Capture,Restore,Language,Advanced,Logs,About,Exit,RocketSelect,RocketModels};
     CelestiaCore& core;
     bool rocketActive=false,rocketOldPause=false;
-    unsigned rocketProfile=0,rocketTarget=0;
+    unsigned rocketProfile=0,rocketTarget=0,hangarProfile=0;
+    bool rocketThird=false,rocketDownload=false;
+    std::vector<hangar::Asset> hangarAssets;
     double rocketOldScale=1;
     flight::State rocket;
     UniversalCoord rocketOrigin;

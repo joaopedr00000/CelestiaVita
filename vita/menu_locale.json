@@ -1168,5 +1168,71 @@
     "Mise à jour enregistrée ; installez via VitaShell",
     "Aggiornamento salvato; installa con VitaShell",
     "Update gespeichert; mit VitaShell installieren"
+  ],
+  "Rocket flight - choose vehicle": [
+    "Vuelo espacial: elegir nave",
+    "Vol spatial : choisir le vaisseau",
+    "Volo spaziale: scegli veicolo",
+    "Raumflug: Fahrzeug wählen"
+  ],
+  "Choose flight model": [
+    "Elegir modelo de vuelo",
+    "Choisir le modèle de vol",
+    "Scegli modello di volo",
+    "Flugmodell wählen"
+  ],
+  "Rocket flight": [
+    "Vuelo espacial",
+    "Vol spatial",
+    "Volo spaziale",
+    "Raumflug"
+  ],
+  "Fly without model": [
+    "Volar sin modelo",
+    "Voler sans modèle",
+    "Vola senza modello",
+    "Ohne Modell fliegen"
+  ],
+  "X Fly   Square Download   O Back": [
+    "X Volar   Cuadrado Descargar   O Atrás",
+    "X Voler   Carré Télécharger   O Retour",
+    "X Vola   Quadrato Scarica   O Indietro",
+    "X Fliegen   Quadrat Download   O Zurück"
+  ],
+  "Model unsupported; first person available": [
+    "Modelo incompatible; primera persona disponible",
+    "Modèle incompatible ; vue subjective disponible",
+    "Modello non supportato; prima persona disponibile",
+    "Modell nicht unterstützt; Egoansicht verfügbar"
+  ],
+  "No verified add-on for this vehicle": [
+    "Sin complemento verificado para esta nave",
+    "Aucun module vérifié pour ce vaisseau",
+    "Nessun addon verificato per questo veicolo",
+    "Keine geprüfte Erweiterung für dieses Fahrzeug"
+  ],
+  "Add-on already installed": [
+    "Complemento ya instalado",
+    "Module déjà installé",
+    "Addon già installato",
+    "Erweiterung bereits installiert"
+  ],
+  "Flight catalog unavailable": [
+    "Catálogo de vuelo no disponible",
+    "Catalogue de vol indisponible",
+    "Catalogo di volo non disponibile",
+    "Flugkatalog nicht verfügbar"
+  ],
+  "No flight model loaded": [
+    "Ningún modelo de vuelo cargado",
+    "Aucun modèle de vol chargé",
+    "Nessun modello di volo caricato",
+    "Kein Flugmodell geladen"
+  ],
+  "Hyperdrive is fiction only": [
+    "Hiperimpulsor solo en ficción",
+    "Hyperpropulsion fictive uniquement",
+    "Iperguida solo nella finzione",
+    "Hyperantrieb nur in der Fiktion"
   ]
 }

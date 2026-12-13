@@ -264,6 +264,7 @@ std::string NavigationUI::title()const{
         case Overlay:return "";
         case Sidebar:return tr("Menu","Menu");
         case RocketSelect:return tr("Rocket flight - choose vehicle","Modo foguete - escolha a nave");
+        case RocketModels:return tr("Choose flight model","Escolher modelo de voo");
         case Scripts:return tr("Script control","Controle do script");
         case Addons:return tr("Installed add-ons","Complementos instalados");
         case AddonStore:return tr("Get add-ons","Obter complementos");
@@ -304,7 +305,8 @@ std::vector<std::string> NavigationUI::rows()const{
     switch(page){
         case Overlay:return {objectMode?tr("Object mode","Modo de objeto"):tr("Camera mode","Modo de câmera"),tr("Information","Informações"),tr("Search","Pesquisar"),tr("Menu","Menu"),tr("Close","Fechar")};
         case Sidebar:return {tr("Settings","Configurações"),tr("Share","Compartilhar"),tr("Search","Pesquisar"),tr("Home object","Objeto inicial"),tr("Go to object","Ir para objeto"),tr("Camera control","Controle da câmera"),tr("Time control","Controle do tempo"),tr("Script control","Controle do script"),tr("Speed control","Controle de velocidade"),tr("Browser","Navegador"),tr("Favorites","Favoritos"),tr("Eclipse finder","Buscador de eclipses"),tr("Installed add-ons","Complementos instalados"),tr("Get add-ons","Obter complementos"),tr("News archive","Arquivo de notícias"),tr("Send feedback","Enviar comentários"),tr("Help","Ajuda"),tr("Exit","Sair"),tr("Online content","Conteúdo online"),tr("Rocket flight","Modo foguete")};
-        case RocketSelect:return {flight::profile(0).name,flight::profile(1).name,flight::profile(2).name,flight::profile(3).name,flight::profile(4).name,flight::profile(5).name,flight::profile(6).name};
+        case RocketSelect:{std::vector<std::string> v;for(unsigned i=0;i<hangar::count();++i){auto s=hangar::ship(i);v.push_back(std::string(flight::profile(i).name)+(*s.id?(addon.installed(s.id)?" [OK]":" [DL]"):""));}return v;}
+        case RocketModels:{std::vector<std::string> v{tr("Fly without model","Voar sem modelo")};for(const auto& a:hangarAssets)v.push_back(a.file);return v;}
         case Info:return {tr("Select","Selecionar"),tr("Go to","Ir para"),tr("Center","Centralizar"),tr("Follow","Seguir"),tr("Chase","Perseguir"),tr("Track","Rastrear"),tr("Sync orbit","Sincronizar órbita"),tr("Lock","Fixar"),tr("Land","Pousar"),tr("Add-ons","Complementos"),tr("Online info","Info online"),tr("Subsystem","Subsistema"),tr("Mark","Marcar")};
         case Camera:return {tr("Object mode","Modo de objeto"),tr("Camera mode","Modo de câmera"),tr("Center","Centralizar"),tr("Follow","Seguir"),tr("Track","Rastrear")};
         case Scripts:{std::vector<std::string> v{tr("Stop script","Parar script")};for(const auto& f:scriptFiles){auto i=f.rfind('/');v.push_back(f.substr(i==std::string::npos?0:i+1));}return v;}
@@ -344,7 +346,7 @@ std::vector<std::string> NavigationUI::rows()const{
         default:return {};
     }
 }
-std::string NavigationUI::footer()const{return page==Search?tr("Left/Right: character   X: add   Triangle: search","Esq/Dir: caractere   X: adicionar   Triângulo: buscar"):tr("X Select   O Back   L/R Page   Drag to scroll","X Selecionar   O Voltar   L/R Página   Arraste para rolar");}
+std::string NavigationUI::footer()const{if(page==RocketSelect)return tr("X Fly   Square Download   O Back","X Voar   Quadrado Baixar   O Voltar");return page==Search?tr("Left/Right: character   X: add   Triangle: search","Esq/Dir: caractere   X: adicionar   Triângulo: buscar"):tr("X Select   O Back   L/R Page   Drag to scroll","X Selecionar   O Voltar   L/R Página   Arraste para rolar");}
 void NavigationUI::open(Page p){
     if(p!=OnlineContent)menuPhoto("");
     if(page==None){savedPause=core.getSimulation()->getPauseState();core.getSimulation()->setPauseState(true);log("MENU pause entered");}
@@ -359,11 +361,12 @@ void NavigationUI::back(){
         case Overlay:close();break;
         case Sidebar:case Info:open(Overlay);break;
         case RocketSelect:open(Sidebar);break;
+        case RocketModels:open(RocketSelect);row=hangarProfile;break;
         case Camera:case Speed:case Pause:case Scripts:case Eclipses:open(Sidebar);break;
         case Addons:open(addonBack);break;
         case AddonStore:open(Sidebar);break;
-        case AddonDetail:open(AddonStore);break;
-        case AddonRestart:open(lastOnline==AddonManager::Idle?AddonStore:OnlineHub);break;
+        case AddonDetail:if(rocketDownload){rocketDownload=false;open(RocketSelect);row=hangarProfile;}else open(AddonStore);break;
+        case AddonRestart:if(rocketDownload){rocketDownload=false;open(RocketSelect);row=hangarProfile;}else if(rocketDownload){rocketDownload=false;open(RocketSelect);row=hangarProfile;}else open(lastOnline==AddonManager::Idle?AddonStore:OnlineHub);break;
         case AddonTransfer:addon.cancel();break;
         case OnlineHub:open(Sidebar);break;
         case OnlineContent:open(onlineBack);break;
@@ -534,7 +537,16 @@ void NavigationUI::activate(){
             case 19:open(RocketSelect);break;
             default:break;
         }break;
-        case RocketSelect:startFlight(row);break;
+        case RocketSelect:{
+            hangarProfile=row;hangarAssets=hangar::assets(row);
+            if(hangarAssets.empty()){startFlight(row);}
+            else open(RocketModels);break;}
+        case RocketModels:{
+            const unsigned modelRow=row;startFlight(hangarProfile);
+            if(rocketActive&&modelRow>0&&modelRow<=hangarAssets.size()){
+                const auto& a=hangarAssets[modelRow-1];rocketThird=loadRocketModel(a.root,a.file);
+                if(!rocketThird)core.flash(tr("Model unsupported; first person available","Modelo incompatível; primeira pessoa disponível"));
+            }break;}
         case Info:{auto& sim=*core.getSimulation();auto s=sim.getSelection();if(s.empty())break;
             if(row==9){addonBack=Info;open(Addons);break;}
             if(row==11){open(Subsystem);break;}
@@ -600,12 +612,18 @@ bool NavigationUI::handle(const Input& raw,const Input& oldRaw,uint64_t t,float 
     if(addon.busy()){auto job=addon.job();if(addon.poll()){if(autoUpdateJob){
         if(job==AddonManager::UpdateCheck&&addon.ok()&&addon.updateReady()&&autoUpdates){autoUpdateJob=addon.start(AddonManager::UpdateDownload);if(autoUpdateJob)core.flash(tr("Downloading verified update","Baixando atualização verificada"));}
         else{autoUpdateJob=false;if(job==AddonManager::UpdateDownload&&addon.ok())core.flash(tr("Update saved; install using VitaShell","Atualização salva; instale pelo VitaShell"));}
-    }else if(job>=AddonManager::Wiki){if(!addon.ok())addonStatus=addon.error();if(job==AddonManager::Trajectories&&addon.ok()){open(AddonRestart);row=1;}else{open(OnlineContent);if(job==AddonManager::Wiki&&addon.ok())menuPhoto(addon.photo());}}else if(addon.ok()){if(job==AddonManager::Catalog)open(AddonStore);else if(job==AddonManager::Metadata)open(AddonDetail);else{open(AddonRestart);row=1;}}else{addonStatus=addon.error();open(AddonStore);}}}
+    }else if(job>=AddonManager::Wiki){if(!addon.ok())addonStatus=addon.error();if(job==AddonManager::Trajectories&&addon.ok()){open(AddonRestart);row=1;}else{open(OnlineContent);if(job==AddonManager::Wiki&&addon.ok())menuPhoto(addon.photo());}}else if(addon.ok()){if(job==AddonManager::Catalog)open(AddonStore);else if(job==AddonManager::Metadata)open(AddonDetail);else{open(AddonRestart);row=1;}}else{addonStatus=addon.error();if(rocketDownload){rocketDownload=false;open(RocketSelect);row=hangarProfile;core.flash(addonStatus);}else open(AddonStore);}}}
     if(imeActive){pollSearch();return true;}
     if(page==Capture){const uint32_t p=raw.buttons&~oldRaw.buttons;if(p&Start){open(Remap);return true;}for(unsigned i=0;i<11;++i)if(p&bindings[i]){std::swap(bindings[i],bindings[remapIndex]);savePrefs();open(Remap);row=remapIndex;return true;}return true;}
     if(page==None){n.buttons=mapped(raw.buttons);o.buttons=mapped(oldRaw.buttons);}
     const uint32_t pressed=n.buttons&~o.buttons;
     if(page!=None){
+        if(page==RocketSelect&&(pressed&Square)){
+            hangarProfile=row;auto s=hangar::ship(row);
+            if(!*s.id){core.flash(tr("No verified add-on for this vehicle","Sem complemento verificado para esta nave"));return true;}
+            if(addon.installed(s.id)){core.flash(tr("Add-on already installed","Complemento já instalado"));return true;}
+            rocketDownload=true;startAddonJob(AddonManager::Metadata,s.id);return true;
+        }
         if(pressed&Start){if(page==AddonTransfer){addon.cancel();return true;}close();return true;}
         if(pressed&Circle){back();return true;}
         if(page==Overlay){
@@ -776,7 +794,7 @@ void NavigationUI::startFlight(unsigned which){
     if(normal.norm()<.5)normal=flight::V(0,1,0);
     rocket=flight::State();rocket.normal=normal;rocket.pos=b.center+normal*(b.radius+.02);
     rocket.vel=b.velocity;rocket.contact=home;rocket.status=flight::Landed;
-    rocketProfile=std::min(which,6u);rocketTarget=home==0?1:0;rocketInput=Input{};
+    rocketProfile=std::min(which,hangar::count()-1);rocketThird=false;clearRocketModel();rocketTarget=home==0?1:0;rocketInput=Input{};
     rocketOldPause=savedPause;rocketOldScale=sim.getTimeScale();
     core.cancelScript();sim.cancelMotion();sim.setTrackedObject(Selection());sim.setTargetSpeed(0);
     sim.setFrame(ObserverFrame::Universal,Selection());
@@ -786,11 +804,12 @@ void NavigationUI::startFlight(unsigned which){
     rocketActive=true;log("ROCKET enter approximation=1");
 }
 void NavigationUI::endFlight(){
-    auto& sim=*core.getSimulation();rocketActive=false;sim.setTargetSpeed(0);sim.getActiveObserver()->setVelocity(Vec3d(0,0,0));
+    auto& sim=*core.getSimulation();rocketActive=false;rocketThird=false;clearRocketModel();sim.setTargetSpeed(0);sim.getActiveObserver()->setVelocity(Vec3d(0,0,0));
     sim.setPauseState(rocketOldPause);sim.setTimeScale(rocketOldScale);core.vitaResetClock();log("ROCKET exit");
 }
 bool NavigationUI::flightInput(const Input& n,uint32_t pressed,float dt){
     if(pressed&(Circle|Start)){endFlight();if(pressed&Start)open(Overlay);return true;}
+    if(pressed&Select){if(rocketModelReady())rocketThird=!rocketThird;else core.flash(tr("No flight model loaded","Nenhum modelo de voo carregado"));}
     rocketInput=n;float step=std::max(0.0f,std::min(dt,.1f))*30;
     if(n.lx||n.ly)core.mouseMove(n.lx*9*step,n.ly*9*step,CelestiaCore::LeftButton);
     if(n.ry)zoom(n.ry*.08f*step);
@@ -843,6 +862,7 @@ void NavigationUI::advanceFlight(float rawDt){
 }
 void NavigationUI::drawFlight(){
     if(!rocketActive)return;
+    if(rocketThird)drawRocketModel();
     unsigned near=flight::nearest(rocket,rocketSamples,flightCount);
     double alt=0,speed=rocket.vel.norm();
     if(near<flightCount){const auto& b=rocketSamples[near];alt=(rocket.pos-b.center).norm()-b.radius;speed=(rocket.vel-b.velocity).norm();}
@@ -852,7 +872,7 @@ void NavigationUI::drawFlight(){
     std::snprintf(a,sizeof(a),"%s | %s | %.3f km/s",p.name,status,speed);
     std::snprintf(b,sizeof(b),"ALT %.3f km | THR %.0f%% | FUEL %.0f%%",alt,rocket.throttle*100,p.warpC>0?100:std::max(0.0,(rocket.mass-p.dryFraction)/(1-p.dryFraction))*100);
     std::snprintf(c,sizeof(c),"DEST %s | %s",flightBodies[rocketTarget].name,p.warpC>0?"FICTION":"REALISTIC APPROX.");
-    menuDraw("",{a,b,c},0,"X thrust | UP lift | SQ brake | L/R throttle | TRI warp | O exit",0,7);
+    menuDraw("",{a,b,c},0,"X thrust | UP lift | SQ brake | SELECT view | TRI warp | O exit",0,7);
 }
 
 void NavigationUI::draw(){

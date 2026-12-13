@@ -34,9 +34,20 @@ inline Profile profile(unsigned n){
         {"Apollo LM (approx.)",.0032,.45,310,0},
         {"Millennium Falcon (fiction)",.15,.25,0,1000},
         {"X-wing (fiction)",.25,.25,0,3000},
-        {"Warp explorer (fiction)",.35,.25,0,10000}
+        {"Warp explorer (fiction)",.35,.25,0,10000},
+        {"USS Voyager (fiction)",.30,.25,0,8000},
+        {"Orion III (fiction)",.025,.30,0,10},
+        {"B-Wing (fiction)",.20,.25,0,1500},
+        {"Imperial Shuttle (fiction)",.18,.25,0,1800},
+        {"Venator (fiction)",.07,.25,0,2500},
+        {"Nebulon-B (fiction)",.06,.25,0,1200},
+        {"Corvette CR90 (fiction)",.12,.25,0,2200},
+        {"Space Shuttle (approx.)",.017,.18,350,0},
+        {"Orion Artemis (approx.)",.0015,.50,316,0},
+        {"Dragon 1 (approx.)",.003,.55,300,0},
+        {"Saturn S-IVB (approx.)",.010,.13,421,0}
     };
-    return p[std::min(n,6u)];
+    return p[std::min(n,17u)];
 }
 enum Status {Flying,Landed,Crashed,Warp};
 struct State {
