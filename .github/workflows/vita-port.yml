@@ -99,14 +99,14 @@ jobs:
         working-directory: vita/livearea
         run: sha256sum -c SHA256SUMS
       - name: Package and verify installable VPK
-        run: python3 vita/package.py work/upstream work/build work/dist/CelestiaVita-0.29-test-GFX1.vpk
+        run: python3 vita/package.py work/upstream work/build work/dist/CelestiaVita-0.29-test-GFX2.vpk
       - name: Verify original Earth asset and absence of rocket mode
         run: |
           /usr/bin/python3 - <<'PY'
           import zipfile, hashlib, json
           from PIL import Image
           from io import BytesIO
-          with zipfile.ZipFile("work/dist/CelestiaVita-0.29-test-GFX1.vpk") as z:
+          with zipfile.ZipFile("work/dist/CelestiaVita-0.29-test-GFX2.vpk") as z:
               data=z.read("textures/lores/earth-vita-day.png")
               ref=json.load(open("work/build-report/earth-day-verified.json"))
               assert hashlib.sha256(data).hexdigest()==ref["output_sha256"]
@@ -117,18 +117,18 @@ jobs:
           ! grep -q 'RocketSelect\|rocketActive' vita/navigation_ui.h vita/navigation_ui.cpp
       - name: Verify packaged VPK checksum
         working-directory: work/dist
-        run: sha256sum -c CelestiaVita-0.29-test-GFX1.vpk.sha256
+        run: sha256sum -c CelestiaVita-0.29-test-GFX2.vpk.sha256
       - name: Install emulator runtime dependencies
         run: sudo apt-get install -y xvfb xauth mesa-utils mesa-vulkan-drivers vulkan-tools libgl1-mesa-dri libegl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-xinerama0 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libasound2t64 imagemagick
       - name: Execute exact VPK in Vita3K (CPU, normal boot, planet and deep sky regression)
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: xvfb-run -a -s "-screen 0 1280x800x24 +extension GLX" bash vita/vita3k-smoke.sh work/dist/CelestiaVita-0.29-test-GFX1.vpk work/build-report
+        run: xvfb-run -a -s "-screen 0 1280x800x24 +extension GLX" bash vita/vita3k-smoke.sh work/dist/CelestiaVita-0.29-test-GFX2.vpk work/build-report
       - name: Archive VPK only after Vita3K regression passes
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: CelestiaVita-B29-GFX1-no-rockets
+          name: CelestiaVita-B29-GFX2-no-rockets
           path: work/dist/*
           if-no-files-found: error
       - name: Archive diagnostic evidence only
