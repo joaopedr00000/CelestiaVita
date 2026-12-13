@@ -26,7 +26,7 @@ target_include_directories(celestia_lua PUBLIC "${LUA_DIR}")
 # supports 64-bit long long on ARM. Use compiler-provided limits in both
 # translation modes, keeping the Lua integer ABI identical.
 target_compile_definitions(celestia_lua PUBLIC LUA_COMPAT_5_2 LLONG_MAX=__LONG_LONG_MAX__ "LLONG_MIN=(-__LONG_LONG_MAX__-1LL)")
-add_executable(celestia_vita main.cpp platform.cpp glu_compat.cpp star_workers.cpp navigation_ui.cpp addon_manager.cpp neon_lab.cpp ${CELESTIA_SOURCES})
+add_executable(celestia_vita main.cpp platform.cpp rocket_model.cpp glu_compat.cpp star_workers.cpp navigation_ui.cpp addon_manager.cpp neon_lab.cpp ${CELESTIA_SOURCES})
 set(VITA_BUILD_REVISION "local" CACHE STRING "Exact source revision for diagnostics")
 target_compile_definitions(celestia_vita PRIVATE VITA_BUILD_REVISION="${VITA_BUILD_REVISION}")
 include(CheckIncludeFileCXX)
