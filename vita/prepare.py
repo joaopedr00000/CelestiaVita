@@ -599,7 +599,7 @@ if 'void CelestiaCore::vitaResetClock' not in s:
 # B09: bounded exact CPU geometry cache; keep existing GL buffer ownership.
 mesh=root/'src/celengine/lodspheremesh.cpp'
 s=mesh.read_text()
-if 'Vita B09 mesh cache' not in s:
+if False and 'Vita B09 mesh cache' not in s: # GFX2: use original scalar vertices, no cross-patch cache
     s='#include "neon_lab.h"\n#include <vector>\n#include <cstring>\n'+s
     anchor='    int vindex = 0;\n    for (int phi = phi0; phi <= phi1; phi += ri.step)'
     assert anchor in s
@@ -775,7 +775,7 @@ if 'Vita B11 bounded sprites' not in s:
 # B12: batch planet sphere row strips without changing vertex geometry or textures.
 f=root/'src/celengine/lodspheremesh.cpp'
 s=f.read_text()
-if 'Vita B12 joined strips' not in s:
+if False and 'Vita B12 joined strips' not in s: # GFX2: no joined degenerate strips
     s='#include "sphere_batch.h"\n#include <psp2/kernel/processmgr.h>\n#include <cstdio>\nnamespace vita { void log(const char*); }\n'+s
     anchor='''    for (int i = 0; i < nRings; i++)
     {
@@ -1845,4 +1845,79 @@ if 'Vita GFX1 explicit base state' not in t:
     glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
     glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
 '''+t[a:]
+    f.write_text(t)
+
+
+# GFX2: conservative planet geometry for physical VitaGL. Reuse the upstream
+# scalar position/UV generation, but submit packed client arrays and ordinary
+# triangles rather than interleaved arrays and legacy/degenerate strips.
+f=root/'src/celengine/lodspheremesh.cpp'
+t=f.read_text()
+if 'Vita GFX2 packed sphere' not in t:
+    t='#include <vector>\n#include <cstdio>\nnamespace vita { void bindModelBuffer(unsigned,unsigned); void log(const char*); }\n'+t
+    anchor='    GLsizei stride = (GLsizei) (vertexSize * sizeof(float));'
+    assert t.count(anchor)==1
+    t=t.replace(anchor,'''    // Vita GFX2 packed sphere: ensure client pointers cannot become buffer offsets.
+    if (!useVertexBuffers)
+    {
+        vita::bindModelBuffer(GL_ARRAY_BUFFER_ARB,0);
+        vita::bindModelBuffer(GL_ELEMENT_ARRAY_BUFFER_ARB,0);
+        glDisableClientState(GL_COLOR_ARRAY);
+    }
+'''+anchor,1)
+    a='''    for (int i = 0; i < nRings; i++)
+    {
+        glDrawElements(GL_QUAD_STRIP,
+                       (nSlices + 1) * 2,
+                       GL_UNSIGNED_SHORT,
+                       indexBase + (nSlices + 1) * 2 * i);
+    }'''
+    assert t.count(a)==1
+    t=t.replace(a,'''    if (!useVertexBuffers && nTexturesUsed <= 1 &&
+        (ri.attributes & Tangents) == 0 && nRings > 0 && nSlices > 0)
+    {
+        const unsigned count = (unsigned)(nRings+1)*(unsigned)(nSlices+1);
+        if (count > (unsigned)maxVertices || count > 65536u ||
+            (unsigned)vindex != count*(unsigned)vertexSize)
+            return;
+        // Separate position/normal and UV streams; no driver stride handling.
+        static std::vector<float> xyz, uv;
+        static std::vector<unsigned short> tri;
+        try {
+            xyz.resize(count*3u);
+            if (nTexturesUsed) uv.resize(count*2u);
+            tri.resize((unsigned)nSlices*6u);
+        } catch (const std::bad_alloc&) { return; }
+        for (unsigned j=0; j<count; ++j) {
+            const float* src=vertices+j*vertexSize;
+            xyz[j*3]=src[0]; xyz[j*3+1]=src[1]; xyz[j*3+2]=src[2];
+            if (nTexturesUsed) { uv[j*2]=src[3]; uv[j*2+1]=src[4]; }
+        }
+        glVertexPointer(3,GL_FLOAT,0,xyz.data());
+        if (ri.attributes & Normals) glNormalPointer(GL_FLOAT,0,xyz.data());
+        if (nTexturesUsed) glTexCoordPointer(2,GL_FLOAT,0,uv.data());
+        // Each row is independent; explicitly preserve original strip winding.
+        for (int i=0; i<nRings; ++i) {
+            const unsigned base=(unsigned)i*(unsigned)(nSlices+1);
+            for (int j=0; j<nSlices; ++j) {
+                const unsigned k=(unsigned)j*6u;
+                const unsigned x=base+(unsigned)j, y=x+(unsigned)(nSlices+1);
+                tri[k]=x; tri[k+1]=y; tri[k+2]=x+1;
+                tri[k+3]=x+1; tri[k+4]=y; tri[k+5]=y+1;
+            }
+            glDrawElements(GL_TRIANGLES,(GLsizei)tri.size(),GL_UNSIGNED_SHORT,tri.data());
+        }
+        static unsigned patches=0;
+        if (++patches==1 || patches%240==0) {
+            char msg[128];
+            std::snprintf(msg,sizeof(msg),"GFX2_SPHERE packed=1 patches=%u vertices=%u rows=%d",patches,count,nRings);
+            vita::log(msg);
+        }
+    }
+    else
+    {
+        for (int i=0; i<nRings; ++i)
+            glDrawElements(GL_TRIANGLE_STRIP,(nSlices+1)*2,GL_UNSIGNED_SHORT,
+                           indexBase+(nSlices+1)*2*i);
+    }''',1)
     f.write_text(t)
