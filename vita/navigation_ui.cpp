@@ -335,7 +335,7 @@ std::vector<std::string> NavigationUI::rows()const{
         case Capture:return {tr("Current: ","Atual: ")+bindingName(remapIndex),tr("Conflicting buttons will swap","Botões em conflito serão trocados"),tr("START: cancel","START: cancelar")};
         case Restore:return {tr("No","Não"),tr("Yes, restore","Sim, restaurar")};
         case Language:return {tr("System language (auto)","Idioma do sistema (auto)"),"English","Português (Brasil)","Español","Français","Italiano","Deutsch"};
-        case Advanced:return {tr("View logs","Visualizar logs"),tr("Detailed trace (restart): ","Log detalhado (reiniciar): ")+(exists(tracePath)?"ON":"OFF"),tr("GPU sync test (restart): ","Teste sincronização GPU (reiniciar): ")+(exists(syncPath)?"ON":"OFF"),tr("Multicore: automatic","Multicore: automático"),tr("CPU3: automatic when available","CPU3: automático se disponível"),tr("Restore diagnostic defaults","Restaurar diagnóstico padrão")};
+        case Advanced:return {tr("View logs","Visualizar logs"),tr("Detailed trace (restart): ","Log detalhado (reiniciar): ")+(exists(tracePath)?"ON":"OFF"),tr("GPU sync test (restart): ","Teste sincronização GPU (reiniciar): ")+(exists(syncPath)?"ON":"OFF"),tr("Multicore: automatic","Multicore: automático"),tr("CPU3: automatic when available","CPU3: automático se disponível"),tr("Restore diagnostic defaults","Restaurar diagnóstico padrão"),tr("Cloud maps: ","Nuvens: ")+((core.getRenderer()->getRenderFlags()&Renderer::ShowCloudMaps)?"ON":"OFF"),tr("Night maps: ","Mapas noturnos: ")+((core.getRenderer()->getRenderFlags()&Renderer::ShowNightMaps)?"ON":"OFF"),tr("Atmospheres: ","Atmosferas: ")+((core.getRenderer()->getRenderFlags()&Renderer::ShowAtmospheres)?"ON":"OFF")};
         case Logs:return logLines;
         case About:return {"Celestia Vita B29","Celestia 1.6.4 / GPL-2.0-or-later","PS Vita / 960 x 544",tr("Native astronomy simulator","Simulador astronômico nativo"),tr("Original Celestia Development Team","Equipe original Celestia"),tr("Vita port / Cangacodev","Port Vita / Cangacodev"),"github.com/joaopedr00000/CelestiaVita"};
         case Exit:return {tr("No","Não"),tr("Yes, exit","Sim, sair")};
@@ -574,7 +574,7 @@ void NavigationUI::activate(){
             if(row==5){sensitivity=zoomSensitivity=touchSensitivity=1;invX=invY=false;}
             savePrefs();break;
         case Language:autoLanguage=row==0;lang=autoLanguage?systemLanguage():std::min(row-1,5u);setLocaleLanguage(lang);starPageCached=~0u;for(unsigned i=0;i<9;++i){catalogReady[i]=false;catalogLists[i].clear();}savePrefs();break;
-        case Advanced:if(row==0)open(Logs);else if(row==1)toggle(tracePath);else if(row==2)toggle(syncPath);else if(row==5){unlink(tracePath);unlink(syncPath);}break;
+        case Advanced:if(row==0)open(Logs);else if(row==1)toggle(tracePath);else if(row==2)toggle(syncPath);else if(row==5){unlink(tracePath);unlink(syncPath);auto* r=core.getRenderer();r->setRenderFlags((r->getRenderFlags()|Renderer::ShowAtmospheres)&~(Renderer::ShowCloudMaps|Renderer::ShowNightMaps));log("GFX1 restored isolated default");}else if(row>=6&&row<=8){auto* r=core.getRenderer();auto flags=r->getRenderFlags();flags^=row==6?Renderer::ShowCloudMaps:row==7?Renderer::ShowNightMaps:Renderer::ShowAtmospheres;r->setRenderFlags(flags);log(("GFX1 live toggle row="+std::to_string(row)+" flags="+std::to_string(r->getRenderFlags())).c_str());}break;
         case Exit:if(row==1)quit=true;else open(Pause);break;
         default:break;
     }

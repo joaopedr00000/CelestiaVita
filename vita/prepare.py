@@ -1821,3 +1821,28 @@ for directory, variable in [
         sources.append(file)
 (out/'sources.cmake').write_text('set(CELESTIA_SOURCES\n'+''.join('  "'+str(f)+'"\n' for f in sources)+')\n')
 print('Prepared',len(sources),'original engine translation units')
+
+# GFX1: isolate original opaque day map from legacy automatic mip generation.
+f=root/'src/celengine/texture.cpp'
+t=f.read_text()
+if 'Vita GFX1 day upload' not in t:
+    a='    const auto vitaUploadStart=sceKernelGetProcessTimeWide();'
+    assert a in t
+    t=t.replace(a,'''    // Vita GFX1 day upload
+    if(filename.find("earth-vita-day.png")!=string::npos){
+        mipMode=Texture::NoMipMaps;
+        vita::log("GFX1 Earth base-level upload; mipmaps disabled");
+    }
+'''+a,1)
+    f.write_text(t)
+f=root/'src/celengine/render.cpp'
+t=f.read_text()
+if 'Vita GFX1 explicit base state' not in t:
+    i=t.index('static void renderSphereDefault(')
+    a=t.index('    if (lit)',i)
+    t=t[:a]+'''    // Vita GFX1 explicit base state
+    glDisable(GL_BLEND);
+    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+    glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+'''+t[a:]
+    f.write_text(t)

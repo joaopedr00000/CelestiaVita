@@ -5,7 +5,7 @@ Preserve source provenance; never synthesize a surface or an orbit.
 """
 import hashlib, json, pathlib, re, shutil, struct, sys, subprocess, math, os
 from collections import Counter
-from PIL import Image
+from PIL import Image, ImageChops, ImageStat
 
 root, modern = [pathlib.Path(p).resolve() for p in sys.argv[1:3]]
 report = pathlib.Path(sys.argv[3]).resolve()
@@ -322,6 +322,28 @@ for name in sorted(model_refs):
             if local!=src: shutil.copy2(src,local)
             break
 
+# Capture the proven legacy day map before pruning any original textures.
+# Its RGB channels are a true colour albedo; the original alpha is not opacity.
+legacy_reference=root/"textures/lores/earth.png"
+legacy_candidate=root/"textures/medres/earth.png"
+with Image.open(legacy_reference) as im:
+    legacy_ref=im.convert("RGB")
+legacy_source=legacy_reference
+legacy_day=legacy_ref.copy()
+if legacy_candidate.is_file():
+    with Image.open(legacy_candidate) as im:
+        candidate=im.convert("RGB")
+    comparison=candidate.resize(legacy_ref.size,Image.Resampling.LANCZOS)
+    error=sum(ImageStat.Stat(ImageChops.difference(legacy_ref,comparison)).mean)/3
+    if error<30 and candidate.width>=legacy_ref.width:
+        legacy_day=candidate
+        legacy_source=legacy_candidate
+    print("EARTH_DAY legacy medres/lores mean absolute RGB difference:",round(error,2))
+legacy_sha=digest(legacy_source)
+legacy_day.thumbnail((1024,512),Image.Resampling.LANCZOS)
+# Force exactly 4-byte pixels, with fully opaque alpha (native Vita format).
+legacy_day=legacy_day.convert("RGBA")
+legacy_day.putalpha(255)
 chosen={}
 for tier in ["lores","medres","hires"]:
     for src in sorted((modern/"textures"/tier).glob("*")):
@@ -416,6 +438,49 @@ for entry in restored_materials:
     shutil.copy2(material_dir/entry["name"],dest)
     assert digest(dest)==entry["sha256"]
 shutil.rmtree(material_dir)
+# Use a new, literal filename so the wildcard resolver cannot select any
+# modern DDS or same-stem material. Keep modern textures for other objects.
+day=root/"textures/lores/earth-vita-day.png"
+legacy_day.save(day)
+with Image.open(day) as check:
+    assert check.mode=="RGBA" and check.getchannel("A").getextrema()==(255,255)
+    assert check.width<=1024 and check.height<=512
+    assert ImageStat.Stat(check.convert("RGB")).stddev[0]>12
+earth_report={"source":"Celestia 1.6.4/"+str(legacy_source.relative_to(root)),
+              "source_sha256":legacy_sha,"output_sha256":digest(day),
+              "dimensions":list(legacy_day.size),"format":"RGBA8 opaque"}
+files[str(day.relative_to(root))]={"source":earth_report["source"],"sha256":digest(day)}
+solar_file=root/"data/solarsys.ssc"
+solar_text=solar_file.read_text()
+solar_text,n=re.subn(r'(?m)^(\s*Texture\s+)"earth\.\*"\s*.write_text(json.dumps({"restored":restored_materials,"unresolved":missing_materials},indent=2))
+print("B19 literal material maps restored:",len(restored_materials),"unresolved:",len(missing_materials))
+# Retain modern source attribution and license texts in candidate package.
+credit=root/"content-credits"; credit.mkdir(exist_ok=True)
+for name in ["README","COPYING","LICENSE","LICENSE.md","LICENSES"]:
+    src=modern/name
+    if src.is_dir(): shutil.copytree(src,credit/name,dirs_exist_ok=True)
+    elif src.is_file(): shutil.copy2(src,credit/name)
+manifest={"content_commit":commit,"binary_stars":count,"source_binary_stars":source_count,"star_profile":profile,"magnitude_limit":8.0 if profile=="compact" else None,"full_stars_on_disk":"data/stars-full.dat","pruned_catalogs":pruned,"star_catalogs":stars,
+          "solar_catalogs":solar,"deep_sky_catalogs":deep,"unit_adaptations":dict(conversions),
+          "official_addons":{"names":list(addon_names),"files":addon_records,"hubble":"legacy-1.6.4 B22 lossless variant retained"},
+          "textures":len(chosen),"dxt_textures":compressed_count,"model_materials":{"restored":restored_materials,"unresolved":missing_materials},"files":files,
+          "limitations":["compact resident profile; full archive accessible on demand",
+                         "legacy parser and renderer may ignore modern fields",
+                         "unobserved surfaces may contain reconstructed or illustrative regions",
+                         "no claim of full compatibility or physical Vita stability",
+                         "stars.dat has CC BY-NC 3.0 IGO restrictions"]}
+(root/"content-manifest.json").write_text(json.dumps(manifest,indent=2))
+shutil.copy2(root/"content-manifest.json",report/"content-manifest.json")
+if os.environ.get("VITA_DEEP_PROFILE","full")=="full" and pruned:
+    raise ValueError("Unexpected pruned deep/solar catalogs")
+print("Modern content:",len(stars),"STC,",len(solar),"SSC,",len(deep),"DSC,",len(chosen),"texture stems; unit adaptations",dict(conversions))
+,r'\1"earth-vita-day.png"',solar_text)
+assert n==1, "Unexpected Earth day texture selector"
+solar_file.write_text(solar_text)
+remember(modern/"data/solarsys.ssc",solar_file)
+(report/"earth-day-verified.json").write_text(json.dumps(earth_report,indent=2))
+shutil.copy2(day,report/"earth-day-source-preview.png")
+print("EARTH_DAY verified legacy opaque RGBA8",earth_report)
 (report/"model-materials.json").write_text(json.dumps({"restored":restored_materials,"unresolved":missing_materials},indent=2))
 print("B19 literal material maps restored:",len(restored_materials),"unresolved:",len(missing_materials))
 # Retain modern source attribution and license texts in candidate package.

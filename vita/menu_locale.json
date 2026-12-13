@@ -1168,5 +1168,23 @@
     "Mise à jour enregistrée ; installez via VitaShell",
     "Aggiornamento salvato; installa con VitaShell",
     "Update gespeichert; mit VitaShell installieren"
+  ],
+  "Cloud maps: ": [
+    "Nubes: ",
+    "Nuages : ",
+    "Nuvole: ",
+    "Wolken: "
+  ],
+  "Night maps: ": [
+    "Mapas nocturnos: ",
+    "Cartes nocturnes : ",
+    "Mappe notturne: ",
+    "Nachtkarten: "
+  ],
+  "Atmospheres: ": [
+    "Atmósferas: ",
+    "Atmosphères : ",
+    "Atmosfere: ",
+    "Atmosphären: "
   ]
 }

@@ -400,8 +400,10 @@ int main(){
     // Keep the original comet dust-tail rendering active after startup scripts.
     // Diagnostic masks are opt-in and never change the normal visual profile.
     auto flags=renderer->getRenderFlags()|Renderer::ShowCometTails;
-    if(markerExists("ux0:data/CelestiaVita/no-clouds.enable")){flags&=~Renderer::ShowCloudMaps;vita::log("GRAPHICS_TEST clouds disabled");}
-    if(markerExists("ux0:data/CelestiaVita/no-nightmaps.enable")){flags&=~Renderer::ShowNightMaps;vita::log("GRAPHICS_TEST night maps disabled");}
+    // GFX1: isolate base albedo on physical Vita, re-enable individual
+    // optional passes at runtime under Advanced diagnostics.
+    flags&=~(Renderer::ShowCloudMaps|Renderer::ShowNightMaps);
+    vita::log("GFX1 no rockets; original 1.6.4 Earth RGBA8; night/cloud passes off initially");
     if(markerExists("ux0:data/CelestiaVita/no-atmosphere.enable")){flags&=~Renderer::ShowAtmospheres;vita::log("GRAPHICS_TEST atmosphere disabled");}
     renderer->setRenderFlags(flags);
     char renderMsg[160];std::snprintf(renderMsg,sizeof(renderMsg),"GRAPHICS_FLAGS mask=0x%08x comet_tails=%d",(unsigned)renderer->getRenderFlags(),int((renderer->getRenderFlags()&Renderer::ShowCometTails)!=0));vita::log(renderMsg);
