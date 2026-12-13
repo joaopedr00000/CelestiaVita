@@ -36,6 +36,7 @@ namespace vita {
 namespace {
 const std::string root="ux0:data/CelestiaVita";
 const std::string extras=root+"/extras";
+const std::string flightModels=root+"/flight-models";
 const std::string stage=root+"/addon-stage";
 const std::string archive=root+"/addon-download.part";
 constexpr unsigned MaxArchive=32u*1024*1024, MaxExpanded=96u*1024*1024, MaxFile=16u*1024*1024;
@@ -148,7 +149,7 @@ void verifyChecksum(const std::string& path,std::string hash){
     std::string actual;const char* hex="0123456789abcdef";for(unsigned i=0;i<len;++i){actual+=hex[out[i]>>4];actual+=hex[out[i]&15];}
     if(!ok||actual!=hash)throw std::runtime_error("Checksum mismatch");
 }
-void extract(std::atomic<bool>& cancel){
+void extract(std::atomic<bool>& cancel,bool modelOnly=false){
     int err=0;zip_t* z=zip_open(archive.c_str(),ZIP_RDONLY,&err);if(!z)throw std::runtime_error("Invalid ZIP");
     try{
         auto count=zip_get_num_entries(z,0);if(count<=0||count>4096)throw std::runtime_error("Too many ZIP entries");
@@ -162,9 +163,11 @@ void extract(std::atomic<bool>& cancel){
             zip_uint8_t os=0;zip_uint32_t attr=0;if(zip_file_get_external_attributes(z,i,0,&os,&attr)<0)throw std::runtime_error("Invalid ZIP attributes");
             unsigned mode=(attr>>16)&0170000;if(os==ZIP_OPSYS_UNIX&&mode!=0&&mode!=0100000&&mode!=0040000)throw std::runtime_error("Unsupported ZIP entry type");
             if(dir){parents(stage+"/"+name);directory(stage+"/"+name);continue;}
-            if(!addonFileAllowed(name))throw std::runtime_error("Unsupported or executable file in add-on");
+            if(modelOnly&&!flightModelFileAllowed(name))continue;
+            if(!modelOnly&&!addonFileAllowed(name))throw std::runtime_error("Unsupported or executable file in add-on");
             if(st.size>MaxFile||expanded+st.size>MaxExpanded)throw std::runtime_error("Add-on exceeds Vita limits");expanded+=st.size;
-            auto ext=lower(name.substr(name.rfind('.')));if(ext==".ssc"||ext==".stc"||ext==".dsc")data=true;
+            auto dot=name.rfind('.');auto ext=dot==std::string::npos?std::string():lower(name.substr(dot));
+            if(modelOnly?(ext==".cmod"||ext==".3ds"):(ext==".ssc"||ext==".stc"||ext==".dsc"))data=true;
             std::string path=stage+"/"+name;parents(path);
             zip_file_t* in=zip_fopen_index(z,i,0);if(!in)throw std::runtime_error("ZIP open failed");
             FILE* out=std::fopen(path.c_str(),"wb");if(!out){zip_fclose(in);throw std::runtime_error("Storage write failed");}
@@ -174,7 +177,7 @@ void extract(std::atomic<bool>& cancel){
             if(std::fclose(out)!=0)ok=false;if(zip_fclose(in)!=0)ok=false;
             if(!ok||copied!=st.size)throw std::runtime_error("ZIP CRC or storage error");
         }
-        if(!data)throw std::runtime_error("No Celestia catalog in ZIP");
+        if(!data)throw std::runtime_error(modelOnly?"No compatible CMOD/3DS model in ZIP":"No Celestia catalog in ZIP");
     }catch(...){zip_discard(z);throw;}
     zip_discard(z);
 }
@@ -359,6 +362,7 @@ unsigned AddonManager::importSmallBodies(const std::vector<std::string>& allowed
     }return count;
 }
 bool AddonManager::installed(const std::string& id)const{return addonIdValid(id)&&exists(extras+"/"+lower(id));}
+bool AddonManager::flightInstalled(const std::string& id)const{return addonIdValid(id)&&(exists(flightModels+"/"+lower(id))||installed(id));}
 bool AddonManager::start(Job job,const std::string& id,const std::string& language){
     if(active!=Idle)return false;requestId=id;lang=language;failure.clear();success=false;done.store(false);cancelled.store(false);bytes.store(0);expected.store(0);
     active=job;thread=sceKernelCreateThread("CelestiaAddon",worker,0x10000120,256*1024,0,0,nullptr);
@@ -370,7 +374,7 @@ bool AddonManager::poll(){if(active==Idle||!done.load(std::memory_order_acquire)
 void AddonManager::run(){
     try{
         directory(root);directory(extras);Net net;bool online=net.curl;cacheUsed=false;
-        if(active==Install||active==UpdateDownload||active==Trajectories){if(!online)throw std::runtime_error("Network initialization failed");}
+        if(active==Install||active==InstallFlightModel||active==UpdateDownload||active==Trajectories){if(!online)throw std::runtime_error("Network initialization failed");}
         Sink s;s.limit=1024*1024;s.cancel=&cancelled;s.bytes=&bytes;s.total=&expected;
         if(active==Catalog){
             catalog=parseCatalog(fetchCached("https://celestia.mobi/resources/updated?lang="+lang,s,1024*1024,online,cacheUsed));
@@ -400,21 +404,23 @@ void AddonManager::run(){
             }else if(active==UpdateDownload){
                 if(releaseUrl.empty()||releaseDigest.size()!=64)throw std::runtime_error("No verified release selected");if(exists(root+"/update.vpk")){try{verifyChecksum(root+"/update.vpk",releaseDigest);content.push_back("Verified update already saved");content.push_back("ux0:data/CelestiaVita/update.vpk");success=true;return;}catch(...){}}s.limit=300u*1024*1024;std::string temp=root+"/update.vpk.part";unlink(temp.c_str());s.file=std::fopen(temp.c_str(),"wb");if(!s.file)throw std::runtime_error("Cannot write update");try{get(releaseUrl,s);}catch(...){std::fclose(s.file);unlink(temp.c_str());throw;}if(std::fclose(s.file)!=0){unlink(temp.c_str());throw std::runtime_error("Update write failed");}try{verifyChecksum(temp,releaseDigest);if(cancelled.load())throw std::runtime_error("Cancelled");{const auto dest=root+"/update.vpk",old=root+"/update.vpk.old";unlink(old.c_str());bool previous=exists(dest);if(previous&&sceIoRename(dest.c_str(),old.c_str())<0)throw std::runtime_error("Cannot preserve old update");if(sceIoRename(temp.c_str(),dest.c_str())<0){if(previous)sceIoRename(old.c_str(),dest.c_str());throw std::runtime_error("Cannot save update");}unlink(old.c_str());}}catch(...){unlink(temp.c_str());throw;}content.push_back("Verified update saved:");content.push_back("ux0:data/CelestiaVita/update.vpk");content.push_back("Install with VitaShell when ready");
             }
-        }else if(active==Install){
-            if(!addonIdValid(selected.id)||installed(selected.id)||selected.type=="hook"||selected.type=="script")throw std::runtime_error("Already installed or unsupported type");
-            if(selected.minVersion>0)throw std::runtime_error("Modern Celestia API requirement; compatibility not verified");
+        }else if(active==Install||active==InstallFlightModel){
+            const bool modelOnly=active==InstallFlightModel;
+            if(!addonIdValid(selected.id)||(modelOnly?flightInstalled(selected.id):installed(selected.id))||selected.type=="hook"||selected.type=="script")throw std::runtime_error("Already installed or unsupported type");
+            if(!modelOnly&&selected.minVersion>0)throw std::runtime_error("Modern Celestia API requirement; compatibility not verified");
+            if(modelOnly)directory(flightModels);
             clearTree(stage);unlink(archive.c_str());directory(stage);
             s.limit=MaxArchive;s.file=std::fopen(archive.c_str(),"wb");if(!s.file)throw std::runtime_error("Cannot open download file");
             try{get(selected.url,s);}catch(...){std::fclose(s.file);throw;}
             if(std::fclose(s.file)!=0)throw std::runtime_error("Download write failed");
-            verifyChecksum(archive,selected.checksum);extract(cancelled);
+            verifyChecksum(archive,selected.checksum);extract(cancelled,modelOnly);
             if(cancelled.load())throw std::runtime_error("Cancelled");
-            const auto destination=extras+"/"+lower(selected.id);
+            const auto destination=(modelOnly?flightModels:extras)+"/"+lower(selected.id);
             if(exists(destination)||sceIoRename(stage.c_str(),destination.c_str())<0)throw std::runtime_error("Cannot commit installation");
-            unlink(archive.c_str());log("ADDON install committed; restart required");
+            unlink(archive.c_str());log(modelOnly?"ROCKET model assets installed; no restart":"ADDON install committed; restart required");
         }
         success=true;
-    }catch(const std::exception& e){failure=e.what();success=false;if(active==Install){clearTree(stage);unlink(archive.c_str());}log(("ADDON "+failure).c_str());}
-    catch(...){failure="Unknown add-on error";success=false;if(active==Install){clearTree(stage);unlink(archive.c_str());}}
+    }catch(const std::exception& e){failure=e.what();success=false;if(active==Install||active==InstallFlightModel){clearTree(stage);unlink(archive.c_str());}log(("ADDON "+failure).c_str());}
+    catch(...){failure="Unknown add-on error";success=false;if(active==Install||active==InstallFlightModel){clearTree(stage);unlink(archive.c_str());}}
 }
 }

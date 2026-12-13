@@ -54,7 +54,8 @@ inline void scan(const std::string& dir,unsigned depth,unsigned& visits,std::vec
 }
 inline std::vector<Asset> assets(unsigned i){
     auto s=ship(i);std::vector<Asset> v;if(!*s.id)return v;
-    unsigned visits=0;scan("ux0:data/CelestiaVita/extras/"+lower(s.id),0,visits,v);
+    unsigned visits=0;scan("ux0:data/CelestiaVita/flight-models/"+lower(s.id),0,visits,v);
+    if(v.empty())scan("ux0:data/CelestiaVita/extras/"+lower(s.id),0,visits,v);
     std::sort(v.begin(),v.end(),[&](const Asset& a,const Asset& b){
         auto key=[&](const Asset& x){return *s.hint&&lower(x.file).find(s.hint)!=std::string::npos?0:1;};
         return key(a)!=key(b)?key(a)<key(b):a.file<b.file;

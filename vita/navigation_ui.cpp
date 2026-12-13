@@ -305,14 +305,14 @@ std::vector<std::string> NavigationUI::rows()const{
     switch(page){
         case Overlay:return {objectMode?tr("Object mode","Modo de objeto"):tr("Camera mode","Modo de câmera"),tr("Information","Informações"),tr("Search","Pesquisar"),tr("Menu","Menu"),tr("Close","Fechar")};
         case Sidebar:return {tr("Settings","Configurações"),tr("Share","Compartilhar"),tr("Search","Pesquisar"),tr("Home object","Objeto inicial"),tr("Go to object","Ir para objeto"),tr("Camera control","Controle da câmera"),tr("Time control","Controle do tempo"),tr("Script control","Controle do script"),tr("Speed control","Controle de velocidade"),tr("Browser","Navegador"),tr("Favorites","Favoritos"),tr("Eclipse finder","Buscador de eclipses"),tr("Installed add-ons","Complementos instalados"),tr("Get add-ons","Obter complementos"),tr("News archive","Arquivo de notícias"),tr("Send feedback","Enviar comentários"),tr("Help","Ajuda"),tr("Exit","Sair"),tr("Online content","Conteúdo online"),tr("Rocket flight","Modo foguete")};
-        case RocketSelect:{std::vector<std::string> v;for(unsigned i=0;i<hangar::count();++i){auto s=hangar::ship(i);v.push_back(std::string(flight::profile(i).name)+(*s.id?(addon.installed(s.id)?" [OK]":" [DL]"):""));}return v;}
+        case RocketSelect:{std::vector<std::string> v;for(unsigned i=0;i<hangar::count();++i){auto s=hangar::ship(i);v.push_back(std::string(flight::profile(i).name)+(*s.id?(addon.flightInstalled(s.id)?" [OK]":" [DL]"):""));}return v;}
         case RocketModels:{std::vector<std::string> v{tr("Fly without model","Voar sem modelo")};for(const auto& a:hangarAssets)v.push_back(a.file);return v;}
         case Info:return {tr("Select","Selecionar"),tr("Go to","Ir para"),tr("Center","Centralizar"),tr("Follow","Seguir"),tr("Chase","Perseguir"),tr("Track","Rastrear"),tr("Sync orbit","Sincronizar órbita"),tr("Lock","Fixar"),tr("Land","Pousar"),tr("Add-ons","Complementos"),tr("Online info","Info online"),tr("Subsystem","Subsistema"),tr("Mark","Marcar")};
         case Camera:return {tr("Object mode","Modo de objeto"),tr("Camera mode","Modo de câmera"),tr("Center","Centralizar"),tr("Follow","Seguir"),tr("Track","Rastrear")};
         case Scripts:{std::vector<std::string> v{tr("Stop script","Parar script")};for(const auto& f:scriptFiles){auto i=f.rfind('/');v.push_back(f.substr(i==std::string::npos?0:i+1));}return v;}
         case Addons:return addonFiles;
         case AddonStore:{std::vector<std::string> v{tr("Refresh catalog","Atualizar catálogo"),tr("Enter add-on ID","Digitar ID do complemento")};if(!addonStatus.empty())v.push_back(addonStatus);for(const auto& e:addon.entries())v.push_back(e.name+(addon.installed(e.id)?" [OK]":""));return v;}
-        case AddonDetail:{const auto& e=addon.item();return {addon.installed(e.id)?tr("Already installed","Já instalado"):tr("Download and install","Baixar e instalar"),e.name,e.description,e.id,tr("Vita compatibility not guaranteed","Compatibilidade com Vita não garantida")};}
+        case AddonDetail:{const auto& e=addon.item();return {(rocketDownload?addon.flightInstalled(e.id):addon.installed(e.id))?tr("Already installed","Já instalado"):tr("Download and install","Baixar e instalar"),e.name,e.description,e.id,tr("Vita compatibility not guaranteed","Compatibilidade com Vita não garantida")};}
         case AddonTransfer:{unsigned b=addon.received(),t=addon.total();char msg[96];std::snprintf(msg,sizeof(msg),"%.2f / %.2f MiB",b/1048576.0,t/1048576.0);return {tr("Cancel","Cancelar"),tr("Working...","Processando..."),msg};}
         case AddonRestart:return {tr("Yes","Sim"),tr("Later","Depois")};
         case OnlineHub:return {tr("Get add-ons","Obter complementos"),tr("NASA astronomy news","Notícias astronômicas NASA"),tr("Exoplanet archive","Catálogo de exoplanetas"),tr("Asteroid archive","Catálogo de asteroides"),tr("Comet archive","Catálogo de cometas"),tr("Refresh Voyager trajectories","Atualizar trajetórias Voyager"),tr("Guided tours","Visitas guiadas"),tr("Check app updates","Verificar atualizações"),tr("Online info","Info online"),std::string(tr("Automatic update download","Download automático de atualizações"))+": "+(autoUpdates?tr("On","Ativado"):tr("Off","Desativado"))};
@@ -366,7 +366,7 @@ void NavigationUI::back(){
         case Addons:open(addonBack);break;
         case AddonStore:open(Sidebar);break;
         case AddonDetail:if(rocketDownload){rocketDownload=false;open(RocketSelect);row=hangarProfile;}else open(AddonStore);break;
-        case AddonRestart:if(rocketDownload){rocketDownload=false;open(RocketSelect);row=hangarProfile;}else if(rocketDownload){rocketDownload=false;open(RocketSelect);row=hangarProfile;}else open(lastOnline==AddonManager::Idle?AddonStore:OnlineHub);break;
+        case AddonRestart:if(rocketDownload){rocketDownload=false;open(RocketSelect);row=hangarProfile;}else open(lastOnline==AddonManager::Idle?AddonStore:OnlineHub);break;
         case AddonTransfer:addon.cancel();break;
         case OnlineHub:open(Sidebar);break;
         case OnlineContent:open(onlineBack);break;
@@ -568,7 +568,7 @@ void NavigationUI::activate(){
         case Guides:guideIndex=row;open(GuideSteps);break;
         case GuideSteps:{auto v=rows();if(row<v.size()&&!resolve(v[row]).empty()){choose(v[row]);go();}}break;
         case AddonStore:if(row==0)startAddonJob(AddonManager::Catalog);else if(row==1)beginAddonInput();else{unsigned offset=addonStatus.empty()?2:3;if(row>=offset&&row-offset<addon.entries().size())startAddonJob(AddonManager::Metadata,addon.entries()[row-offset].id);}break;
-        case AddonDetail:if(row==0&&!addon.installed(addon.item().id))startAddonJob(AddonManager::Install);break;
+        case AddonDetail:if(row==0&&!(rocketDownload?addon.flightInstalled(addon.item().id):addon.installed(addon.item().id)))startAddonJob(rocketDownload?AddonManager::InstallFlightModel:AddonManager::Install);break;
         case AddonTransfer:if(row==0)addon.cancel();break;
         case AddonRestart:if(row==0){savePrefs();flushLog();if(sceAppMgrLoadExec("app0:eboot.bin",nullptr,nullptr)<0){addonStatus=tr("Restart failed; reopen the app","Falha ao reiniciar; reabra o aplicativo");open(AddonStore);}}else open(lastOnline==AddonManager::Idle?AddonStore:OnlineHub);break;
         case Eclipses:findEclipses(row==1);break;
@@ -612,7 +612,7 @@ bool NavigationUI::handle(const Input& raw,const Input& oldRaw,uint64_t t,float 
     if(addon.busy()){auto job=addon.job();if(addon.poll()){if(autoUpdateJob){
         if(job==AddonManager::UpdateCheck&&addon.ok()&&addon.updateReady()&&autoUpdates){autoUpdateJob=addon.start(AddonManager::UpdateDownload);if(autoUpdateJob)core.flash(tr("Downloading verified update","Baixando atualização verificada"));}
         else{autoUpdateJob=false;if(job==AddonManager::UpdateDownload&&addon.ok())core.flash(tr("Update saved; install using VitaShell","Atualização salva; instale pelo VitaShell"));}
-    }else if(job>=AddonManager::Wiki){if(!addon.ok())addonStatus=addon.error();if(job==AddonManager::Trajectories&&addon.ok()){open(AddonRestart);row=1;}else{open(OnlineContent);if(job==AddonManager::Wiki&&addon.ok())menuPhoto(addon.photo());}}else if(addon.ok()){if(job==AddonManager::Catalog)open(AddonStore);else if(job==AddonManager::Metadata)open(AddonDetail);else{open(AddonRestart);row=1;}}else{addonStatus=addon.error();if(rocketDownload){rocketDownload=false;open(RocketSelect);row=hangarProfile;core.flash(addonStatus);}else open(AddonStore);}}}
+    }else if(job>=AddonManager::Wiki){if(!addon.ok())addonStatus=addon.error();if(job==AddonManager::Trajectories&&addon.ok()){open(AddonRestart);row=1;}else{open(OnlineContent);if(job==AddonManager::Wiki&&addon.ok())menuPhoto(addon.photo());}}else if(addon.ok()){if(job==AddonManager::Catalog)open(AddonStore);else if(job==AddonManager::Metadata)open(AddonDetail);else if(job==AddonManager::InstallFlightModel){rocketDownload=false;open(RocketSelect);row=hangarProfile;}else{open(AddonRestart);row=1;}}else{addonStatus=addon.error();if(rocketDownload){rocketDownload=false;open(RocketSelect);row=hangarProfile;core.flash(addonStatus);}else open(AddonStore);}}}
     if(imeActive){pollSearch();return true;}
     if(page==Capture){const uint32_t p=raw.buttons&~oldRaw.buttons;if(p&Start){open(Remap);return true;}for(unsigned i=0;i<11;++i)if(p&bindings[i]){std::swap(bindings[i],bindings[remapIndex]);savePrefs();open(Remap);row=remapIndex;return true;}return true;}
     if(page==None){n.buttons=mapped(raw.buttons);o.buttons=mapped(oldRaw.buttons);}
@@ -621,7 +621,7 @@ bool NavigationUI::handle(const Input& raw,const Input& oldRaw,uint64_t t,float 
         if(page==RocketSelect&&(pressed&Square)){
             hangarProfile=row;auto s=hangar::ship(row);
             if(!*s.id){core.flash(tr("No verified add-on for this vehicle","Sem complemento verificado para esta nave"));return true;}
-            if(addon.installed(s.id)){core.flash(tr("Add-on already installed","Complemento já instalado"));return true;}
+            if(addon.flightInstalled(s.id)){core.flash(tr("Add-on already installed","Complemento já instalado"));return true;}
             rocketDownload=true;startAddonJob(AddonManager::Metadata,s.id);return true;
         }
         if(pressed&Start){if(page==AddonTransfer){addon.cancel();return true;}close();return true;}

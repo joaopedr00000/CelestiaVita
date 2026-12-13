@@ -10,7 +10,7 @@ struct SmallBody {std::string id,name,designation,fullName;bool comet=false;doub
 struct AddonEntry {std::string id,name,description,url,checksum,type;int minVersion=0;};
 class AddonManager {
 public:
-    enum Job{Idle,Catalog,Metadata,Install,Wiki,News,Exoplanets,Asteroids,Comets,Trajectories,UpdateCheck,UpdateDownload};
+    enum Job{Idle,Catalog,Metadata,Install,InstallFlightModel,Wiki,News,Exoplanets,Asteroids,Comets,Trajectories,UpdateCheck,UpdateDownload};
     ~AddonManager();
     bool start(Job,const std::string& id="",const std::string& language="en");
     void cancel(){cancelled.store(true);}
@@ -34,6 +34,7 @@ public:
     bool smallBodyInstalled(const std::string&)const;
     unsigned importSmallBodies(const std::vector<std::string>& allowed);
     bool installed(const std::string&)const;
+    bool flightInstalled(const std::string&)const;
     static std::vector<std::string> extraDirectories();
 private:
     static int worker(unsigned,void*);

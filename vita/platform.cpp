@@ -692,7 +692,7 @@ void drawRocketModel(){
     glDisable(GL_LIGHTING);glDisable(GL_BLEND);glDisable(GL_CULL_FACE);glEnable(GL_DEPTH_TEST);glDepthMask(GL_TRUE);
     glClear(GL_DEPTH_BUFFER_BIT);
     glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();
-    glFrustum(-.17647,.17647,-.1,.1,.2,30);
+    const GLfloat projection[16]={1.133337f,0,0,0,0,2,0,0,0,0,-1.013423f,-1,0,0,-.4026846f,0};glLoadMatrixf(projection);
     glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();
     glTranslatef(0,-.7f,-4.3f);glRotatef(20,1,0,0);glRotatef(180,0,1,0);
     glActiveTexture(GL_TEXTURE0);

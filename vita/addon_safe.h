@@ -27,6 +27,18 @@ inline bool addonPathValid(const std::string& path) {
     }
     return true;
 }
+// Flight models are data only; do not install executable, script or orbit catalogs.
+inline bool flightModelFileAllowed(std::string path){
+    if(!addonPathValid(path))return false;
+    std::transform(path.begin(),path.end(),path.begin(),[](unsigned char c){return static_cast<char>(std::tolower(c));});
+    const auto slash=path.rfind('/');const auto name=slash==std::string::npos?path:path.substr(slash+1);
+    if(name=="readme"||name=="license"||name=="licence"||name=="copying"||name=="credits"||name=="authors")return true;
+    const auto dot=name.rfind('.');if(dot==std::string::npos)return false;
+    const auto ext=name.substr(dot);const auto pref="/"+path;
+    if((ext==".cmod"||ext==".3ds")&&pref.find("/models/")!=std::string::npos)return true;
+    if((ext==".png"||ext==".jpg"||ext==".jpeg"||ext==".dds"||ext==".bmp"||ext==".tga")&&pref.find("/textures/")!=std::string::npos)return true;
+    return ext==".txt"||ext==".md"||ext==".pdf"||ext==".html"||ext==".htm";
+}
 inline bool addonFileAllowed(std::string path) {
     auto dot=path.rfind('.');if(dot==std::string::npos)return false;
     auto ext=path.substr(dot);std::transform(ext.begin(),ext.end(),ext.begin(),[](char c){return static_cast<char>(std::tolower(static_cast<unsigned char>(c)));});
