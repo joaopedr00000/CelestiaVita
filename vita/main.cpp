@@ -557,6 +557,7 @@ int main(){
         if(first)vita::log("B29: first tick begin");
         const uint64_t tickStart=sceKernelGetProcessTimeWide();
         core->tick();
+        ui.advanceFlight(inputDt);
         const uint64_t drawStart=sceKernelGetProcessTimeWide();
         if(first)vita::log("B29: first draw begin");
         DeepSkyObject* selectedDSO=core->getSimulation()->getSelection().deepsky();
@@ -565,6 +566,7 @@ int main(){
         vita::dsoSprites=0;
         archive->vitaArchiveFocus(core->getSimulation()->getSelection().star());
         core->draw();
+        ui.drawFlight();
         if(dsoChanged&&selectedDSO)vita::log("DSO_FRAME first draw OK");
         lastDrawDSO=selectedDSO;
         vita::glCheckpoint("draw_complete");

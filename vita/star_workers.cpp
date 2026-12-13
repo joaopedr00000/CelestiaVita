@@ -81,6 +81,8 @@ int worker(SceSize,void* args){
                     std::memory_order_acq_rel,std::memory_order_acquire)){
                 consume(i+1);
                 pool.gate.fetch_and(~running,std::memory_order_acq_rel);
+                // Completion is a hint; the atomic gate is the lifetime authority.
+                sceKernelSignalSema(pool.done[i],1);
                 break;
             }
         }
@@ -162,7 +164,13 @@ bool parallelStarJobs(Task task,void* context,unsigned jobs,Bounded bounded){
     const uint64_t waitStart=sceKernelGetProcessTimeWide();
     // Atomic close: cancel only unclaimed offers; running workers must finish.
     const unsigned closing=pool.gate.fetch_and(0x38u,std::memory_order_acq_rel);
-    while(pool.gate.load(std::memory_order_acquire)&0x38u)sceKernelDelayThread(50);
+    while(unsigned active=pool.gate.load(std::memory_order_acquire)&0x38u){
+        unsigned i=(active&8u)?0u:(active&16u)?1u:2u;
+        SceUInt timeout=1000;
+        // Block on actual completion rather than periodic 50us polling.
+        // Stale signals and timeouts are harmless; always recheck the gate.
+        sceKernelWaitSema(pool.done[i],1,&timeout);
+    }
     for(unsigned i=0;i<pool.workers;++i){
         if(closing&(1u<<i)){++pool.misses[i];pool.cooldown[i]=4;}
         else if((offered&(1u<<i))&&pool.wakeDelay[i+1]>(i==2?1000u:2000u))pool.cooldown[i]=i==2?8:4;

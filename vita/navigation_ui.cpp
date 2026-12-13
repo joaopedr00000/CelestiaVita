@@ -263,6 +263,7 @@ std::string NavigationUI::title()const{
     switch(page){
         case Overlay:return "";
         case Sidebar:return tr("Menu","Menu");
+        case RocketSelect:return tr("Rocket flight - choose vehicle","Modo foguete - escolha a nave");
         case Scripts:return tr("Script control","Controle do script");
         case Addons:return tr("Installed add-ons","Complementos instalados");
         case AddonStore:return tr("Get add-ons","Obter complementos");
@@ -302,7 +303,8 @@ std::string NavigationUI::title()const{
 std::vector<std::string> NavigationUI::rows()const{
     switch(page){
         case Overlay:return {objectMode?tr("Object mode","Modo de objeto"):tr("Camera mode","Modo de câmera"),tr("Information","Informações"),tr("Search","Pesquisar"),tr("Menu","Menu"),tr("Close","Fechar")};
-        case Sidebar:return {tr("Settings","Configurações"),tr("Share","Compartilhar"),tr("Search","Pesquisar"),tr("Home object","Objeto inicial"),tr("Go to object","Ir para objeto"),tr("Camera control","Controle da câmera"),tr("Time control","Controle do tempo"),tr("Script control","Controle do script"),tr("Speed control","Controle de velocidade"),tr("Browser","Navegador"),tr("Favorites","Favoritos"),tr("Eclipse finder","Buscador de eclipses"),tr("Installed add-ons","Complementos instalados"),tr("Get add-ons","Obter complementos"),tr("News archive","Arquivo de notícias"),tr("Send feedback","Enviar comentários"),tr("Help","Ajuda"),tr("Exit","Sair"),tr("Online content","Conteúdo online")};
+        case Sidebar:return {tr("Settings","Configurações"),tr("Share","Compartilhar"),tr("Search","Pesquisar"),tr("Home object","Objeto inicial"),tr("Go to object","Ir para objeto"),tr("Camera control","Controle da câmera"),tr("Time control","Controle do tempo"),tr("Script control","Controle do script"),tr("Speed control","Controle de velocidade"),tr("Browser","Navegador"),tr("Favorites","Favoritos"),tr("Eclipse finder","Buscador de eclipses"),tr("Installed add-ons","Complementos instalados"),tr("Get add-ons","Obter complementos"),tr("News archive","Arquivo de notícias"),tr("Send feedback","Enviar comentários"),tr("Help","Ajuda"),tr("Exit","Sair"),tr("Online content","Conteúdo online"),tr("Rocket flight","Modo foguete")};
+        case RocketSelect:return {flight::profile(0).name,flight::profile(1).name,flight::profile(2).name,flight::profile(3).name,flight::profile(4).name,flight::profile(5).name,flight::profile(6).name};
         case Info:return {tr("Select","Selecionar"),tr("Go to","Ir para"),tr("Center","Centralizar"),tr("Follow","Seguir"),tr("Chase","Perseguir"),tr("Track","Rastrear"),tr("Sync orbit","Sincronizar órbita"),tr("Lock","Fixar"),tr("Land","Pousar"),tr("Add-ons","Complementos"),tr("Online info","Info online"),tr("Subsystem","Subsistema"),tr("Mark","Marcar")};
         case Camera:return {tr("Object mode","Modo de objeto"),tr("Camera mode","Modo de câmera"),tr("Center","Centralizar"),tr("Follow","Seguir"),tr("Track","Rastrear")};
         case Scripts:{std::vector<std::string> v{tr("Stop script","Parar script")};for(const auto& f:scriptFiles){auto i=f.rfind('/');v.push_back(f.substr(i==std::string::npos?0:i+1));}return v;}
@@ -356,6 +358,7 @@ void NavigationUI::back(){
     switch(page){
         case Overlay:close();break;
         case Sidebar:case Info:open(Overlay);break;
+        case RocketSelect:open(Sidebar);break;
         case Camera:case Speed:case Pause:case Scripts:case Eclipses:open(Sidebar);break;
         case Addons:open(addonBack);break;
         case AddonStore:open(Sidebar);break;
@@ -528,8 +531,10 @@ void NavigationUI::activate(){
             case 16:controlsBack=Sidebar;open(Controls);break;
             case 17:open(Exit);break;
             case 18:open(OnlineHub);break;
+            case 19:open(RocketSelect);break;
             default:break;
         }break;
+        case RocketSelect:startFlight(row);break;
         case Info:{auto& sim=*core.getSimulation();auto s=sim.getSelection();if(s.empty())break;
             if(row==9){addonBack=Info;open(Addons);break;}
             if(row==11){open(Subsystem);break;}
@@ -587,6 +592,7 @@ void NavigationUI::keepRowVisible(unsigned count){
 }
 bool NavigationUI::handle(const Input& raw,const Input& oldRaw,uint64_t t,float dt){
     inputTime=t;Input n=raw,o=oldRaw;
+    if(rocketActive){n.buttons=mapped(raw.buttons);o.buttons=mapped(oldRaw.buttons);return flightInput(n,n.buttons&~o.buttons,dt);}
     if(!updateBootTime)updateBootTime=t;
     if(autoUpdates&&!autoUpdateAttempted&&!addon.busy()&&page==None&&t-updateBootTime>10000000){
         autoUpdateAttempted=true;static const char* languages[]={"en","pt_BR","es","fr","it","de"};autoUpdateJob=addon.start(AddonManager::UpdateCheck,"",languages[std::min(lang,5u)]);
@@ -721,6 +727,133 @@ bool NavigationUI::handle(const Input& raw,const Input& oldRaw,uint64_t t,float 
     }
     return false;
 }
+
+// Rocket flight is opt-in; the original observer remains unchanged outside it.
+namespace {
+struct RocketBody {const char* name;double mu,density,scale;bool solid;};
+const RocketBody flightBodies[]={
+ {"Sol/Earth",398600.4418,1.225,8.5,true},
+ {"Sol/Earth/Moon",4902.8,0,1,true},
+ {"Sol/Mars",42828.37,.020,11.1,true},
+ {"Sol/Mercury",22031.87,0,1,true},
+ {"Sol/Venus",324858.6,65,15.9,true},
+ {"Sol/Jupiter",126686534,0,1,false},
+ {"Sol/Saturn",37931187,0,1,false},
+ {"Sol/Uranus",5793939,0,1,false},
+ {"Sol/Neptune",6836529,0,1,false},
+ {"Sol/Pluto",869.6,0,1,true},
+ {"Sol",132712440018.0,0,1,false},
+ {"Proxima Centauri",1.63e10,0,1,false},
+ {"Sirius",2.75e11,0,1,false}
+};
+const unsigned flightCount=sizeof(flightBodies)/sizeof(flightBodies[0]);
+const double kmPerMicroLy=9460730.4725808;
+flight::V fv(const Vec3d& v){return flight::V(v.x,v.y,v.z);}
+Vec3d cv(flight::V v){return Vec3d(v.x,v.y,v.z);}
+}
+void NavigationUI::sampleFlight(double jd){
+    for(unsigned i=0;i<flightCount;++i){
+        auto& b=rocketSamples[i];b=flight::BodySample();
+        const Selection& s=rocketBodies[i];if(s.empty())continue;
+        b.radius=s.radius();if(!(b.radius>0)||!std::isfinite(b.radius))continue;
+        auto a=s.getPosition(jd),next=s.getPosition(jd+1.0/86400.0);
+        b.center=fv(a-rocketOrigin)*kmPerMicroLy;
+        b.velocity=fv(next-a)*kmPerMicroLy;
+        b.mu=flightBodies[i].mu;b.density=flightBodies[i].density;b.scale=flightBodies[i].scale;
+        b.solid=flightBodies[i].solid;b.valid=std::isfinite(b.center.norm())&&std::isfinite(b.velocity.norm());
+    }
+}
+void NavigationUI::startFlight(unsigned which){
+    auto& sim=*core.getSimulation();rocketBodies.clear();
+    for(const auto& b:flightBodies)rocketBodies.push_back(resolve(b.name));
+    if(rocketBodies[0].empty()||rocketBodies[10].empty()){core.flash(tr("Flight catalog unavailable","Catalogo de voo indisponivel"));return;}
+    unsigned home=0;for(unsigned i=0;i<flightCount;++i)if(!rocketBodies[i].empty()&&rocketBodies[i]==sim.getSelection())home=i;
+    if(!flightBodies[home].solid)home=0;
+    rocketOrigin=rocketBodies[10].getPosition(sim.getTime());sampleFlight(sim.getTime());
+    if(!rocketSamples[home].valid)return;
+    const auto& b=rocketSamples[home];
+    flight::V normal=(fv(sim.getObserver().getPosition()-rocketOrigin)*kmPerMicroLy-b.center).unit();
+    if(normal.norm()<.5)normal=flight::V(0,1,0);
+    rocket=flight::State();rocket.normal=normal;rocket.pos=b.center+normal*(b.radius+.02);
+    rocket.vel=b.velocity;rocket.contact=home;rocket.status=flight::Landed;
+    rocketProfile=std::min(which,6u);rocketTarget=home==0?1:0;rocketInput=Input{};
+    rocketOldPause=savedPause;rocketOldScale=sim.getTimeScale();
+    core.cancelScript();sim.cancelMotion();sim.setTrackedObject(Selection());sim.setTargetSpeed(0);
+    sim.setFrame(ObserverFrame::Universal,Selection());
+    sim.getActiveObserver()->setVelocity(Vec3d(0,0,0));
+    sim.setSelection(rocketBodies[home]);close();sim.setPauseState(false);sim.setTimeScale(1);
+    sim.setObserverPosition(rocketOrigin+cv(rocket.pos)*(1.0/kmPerMicroLy));
+    rocketActive=true;log("ROCKET enter approximation=1");
+}
+void NavigationUI::endFlight(){
+    auto& sim=*core.getSimulation();rocketActive=false;sim.setTargetSpeed(0);sim.getActiveObserver()->setVelocity(Vec3d(0,0,0));
+    sim.setPauseState(rocketOldPause);sim.setTimeScale(rocketOldScale);core.vitaResetClock();log("ROCKET exit");
+}
+bool NavigationUI::flightInput(const Input& n,uint32_t pressed,float dt){
+    if(pressed&(Circle|Start)){endFlight();if(pressed&Start)open(Overlay);return true;}
+    rocketInput=n;float step=std::max(0.0f,std::min(dt,.1f))*30;
+    if(n.lx||n.ly)core.mouseMove(n.lx*9*step,n.ly*9*step,CelestiaCore::LeftButton);
+    if(n.ry)zoom(n.ry*.08f*step);
+    if(n.buttons&L)rocket.throttle=std::max(0.0,rocket.throttle-dt*.5);
+    if(n.buttons&R)rocket.throttle=std::min(1.0,rocket.throttle+dt*.5);
+    if(pressed&(Left|Right)){
+        for(unsigned i=0;i<flightCount;++i){rocketTarget=(rocketTarget+flightCount+(pressed&Right?1:-1))%flightCount;
+            if(rocketSamples[rocketTarget].valid)break;}
+    }
+    if(pressed&Triangle){
+        if(flight::profile(rocketProfile).warpC<=0)core.flash(tr("Hyperdrive is fiction only","Hipervelocidade apenas na ficcao"));
+        else if(rocket.status==flight::Warp){rocket.status=flight::Flying;rocket.vel=flight::V();}
+        else if(rocket.status!=flight::Crashed){rocket.status=flight::Warp;log("ROCKET warp fiction");}
+    }
+    return true;
+}
+void NavigationUI::advanceFlight(float rawDt){
+    if(!rocketActive)return;
+    auto& sim=*core.getSimulation();
+    double dt=std::max(0.0,std::min(double(rawDt),.10));if(dt<=0)return;
+    sampleFlight(sim.getTime());
+    const auto p=flight::profile(rocketProfile);
+    auto prev=rocket.status;
+    if(rocket.status==flight::Warp){
+        flight::warpStep(rocket,p,rocketSamples[rocketTarget],dt);
+    }else{
+        // Ephemerides sampled once per frame. Interpolate their linear motion
+        // during a bounded set of substeps, retaining deterministic CPU physics.
+        unsigned n=std::max(1u,unsigned(std::ceil(dt*120)));double h=dt/n;
+        for(unsigned i=0;i<flightCount;++i)if(rocketSamples[i].valid)rocketSamples[i].center=rocketSamples[i].center-rocketSamples[i].velocity*dt;
+        for(unsigned k=0;k<n;++k){
+            unsigned near=flight::nearest(rocket,rocketSamples,flightCount);
+            flight::V dir;
+            if(rocketInput.buttons&Cross)dir=fv(Vec3d(0,0,-1)*sim.getObserver().getOrientation().toMatrix3()).unit();
+            if(near<flightCount){
+                const auto& b=rocketSamples[near];
+                if(rocketInput.buttons&Up)dir=(rocket.pos-b.center).unit();
+                if(rocketInput.buttons&Down)dir=(b.center-rocket.pos).unit();
+                if(rocketInput.buttons&Square)dir=(b.velocity-rocket.vel).unit();
+            }
+            flight::step(rocket,p,rocketSamples,flightCount,dir,h);
+            for(unsigned i=0;i<flightCount;++i)if(rocketSamples[i].valid)rocketSamples[i].center=rocketSamples[i].center+rocketSamples[i].velocity*h;
+        }
+    }
+    if(!std::isfinite(rocket.pos.norm())||!std::isfinite(rocket.vel.norm())){endFlight();log("ROCKET invalid state stopped");return;}
+    sim.setObserverPosition(rocketOrigin+cv(rocket.pos)*(1.0/kmPerMicroLy));
+    sim.getActiveObserver()->setVelocity(Vec3d(0,0,0));
+    if(prev!=rocket.status)log(rocket.status==flight::Landed?"ROCKET landed":rocket.status==flight::Crashed?"ROCKET collision":"ROCKET flight");
+}
+void NavigationUI::drawFlight(){
+    if(!rocketActive)return;
+    unsigned near=flight::nearest(rocket,rocketSamples,flightCount);
+    double alt=0,speed=rocket.vel.norm();
+    if(near<flightCount){const auto& b=rocketSamples[near];alt=rocket.pos.norm();alt=(rocket.pos-b.center).norm()-b.radius;speed=(rocket.vel-b.velocity).norm();}
+    char a[128],b[128],c[128];
+    const auto p=flight::profile(rocketProfile);
+    const char* status=rocket.status==flight::Landed?"LANDED":rocket.status==flight::Crashed?"CRASHED":rocket.status==flight::Warp?"HYPERDRIVE":"FLIGHT";
+    std::snprintf(a,sizeof(a),"%s | %s | %.3f km/s",p.name,status,speed);
+    std::snprintf(b,sizeof(b),"ALT %.3f km | THR %.0f%% | FUEL %.0f%%",alt,rocket.throttle*100,p.warpC>0?100:std::max(0.0,(rocket.mass-p.dryFraction)/(1-p.dryFraction))*100);
+    std::snprintf(c,sizeof(c),"DEST %s | %s",flightBodies[rocketTarget].name,p.warpC>0?"FICTION":"REALISTIC APPROX.");
+    menuDraw("",{a,b,c},0,"X thrust | UP lift | SQ brake | L/R throttle | TRI warp | O exit",0,7);
+}
+
 void NavigationUI::draw(){
     if(page==None)return;
     std::vector<std::string> local;const auto& v=page==Objects?objects():(local=rows());

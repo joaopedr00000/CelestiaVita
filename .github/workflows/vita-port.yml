@@ -1,7 +1,7 @@
 name: Vita port development compile
 on:
   push:
-    branches: [vita-port, vita-addons, vita-online]
+    branches: [vita-port, vita-addons, vita-online, vita-rocket]
     paths: ['vita/**', '.github/workflows/vita-port.yml']
   workflow_dispatch:
 concurrency:
@@ -15,6 +15,10 @@ jobs:
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
+      - name: Rocket physics host regression
+        run: |
+          g++ -std=c++11 -O2 -Wall -Wextra vita/rocket_physics_test.cpp -o /tmp/rocket-test
+          /tmp/rocket-test
       - name: Validate smoke script syntax before expensive build
         run: bash -n vita/vita3k-smoke.sh
       - name: Fetch pinned original engine and GL declarations

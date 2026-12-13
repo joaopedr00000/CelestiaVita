@@ -2,6 +2,8 @@
 #pragma once
 #include "platform.h"
 #include "addon_manager.h"
+#include "rocket_physics.h"
+#include <celengine/univcoord.h>
 #include <celestia/celestiacore.h>
 #include <string>
 #include <vector>
@@ -11,6 +13,8 @@ public:
     explicit NavigationUI(CelestiaCore&);
     bool handle(const Input&,const Input&,uint64_t,float);
     void draw();
+    void advanceFlight(float);
+    void drawFlight();
     bool paused()const{return page!=None;}
     bool liveOverlay()const{return page==Overlay;}
     void labOverlayPage(unsigned);
@@ -19,8 +23,20 @@ public:
     bool selfTest();
     bool labSelect(const char* name,bool follow=false);
 private:
-    enum Page {None,Overlay,Sidebar,Info,Camera,Speed,Subsystem,Scripts,Addons,AddonStore,AddonDetail,AddonTransfer,AddonRestart,OnlineHub,OnlineContent,Guides,GuideSteps,Eclipses,EclipseResults,Pause,Catalog,Objects,Search,Results,Favorites,Settings,Navigation,Controls,Remap,Capture,Restore,Language,Advanced,Logs,About,Exit};
+    enum Page {None,Overlay,Sidebar,Info,Camera,Speed,Subsystem,Scripts,Addons,AddonStore,AddonDetail,AddonTransfer,AddonRestart,OnlineHub,OnlineContent,Guides,GuideSteps,Eclipses,EclipseResults,Pause,Catalog,Objects,Search,Results,Favorites,Settings,Navigation,Controls,Remap,Capture,Restore,Language,Advanced,Logs,About,Exit,RocketSelect};
     CelestiaCore& core;
+    bool rocketActive=false,rocketOldPause=false;
+    unsigned rocketProfile=0,rocketTarget=0;
+    double rocketOldScale=1;
+    flight::State rocket;
+    UniversalCoord rocketOrigin;
+    std::vector<Selection> rocketBodies;
+    flight::BodySample rocketSamples[13];
+    Input rocketInput{};
+    void startFlight(unsigned);
+    void endFlight();
+    void sampleFlight(double);
+    bool flightInput(const Input&,uint32_t,float);
     Page page=None, catalogBack=Pause, controlsBack=Settings, searchBack=Catalog;
     bool imeActive=false;
     uint16_t imeTitle[64]={},imeInitial[65]={},imeText[65]={};

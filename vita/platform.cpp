@@ -203,6 +203,7 @@ int hubbleModelMode(){
     }();
     return mode;
 }
+bool opaqueBufferTrial(){static const bool enabled=[](){FILE* f=std::fopen("ux0:data/CelestiaVita/opaque-vbo.enable","rb");if(!f)return false;std::fclose(f);return true;}();return enabled;}
 bool hubbleBufferTrial(){
     static const bool enabled=[](){
         SceIoStat st{};
@@ -531,7 +532,13 @@ void menuDraw(const std::string& title,const std::vector<std::string>& rows,unsi
     glDisable(GL_LIGHTING);glDisable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);glDisable(GL_CULL_FACE);
     glActiveTexture(GL_TEXTURE0);glTexEnvi(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,GL_MODULATE);
     glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
-    if(style==1){
+    if(style==7){
+        menuRect(12,10,640,86,.025f,.035f,.05f,.82f);
+        for(unsigned i=0;i<rows.size()&&i<3;++i)menuText(22,12+25*i,rows[i],.70f,75);
+        menuRect(12,501,936,32,.025f,.035f,.05f,.78f);
+        menuText(20,502,footer,.67f,90);
+        menuRect(468,271,24,2,.8f,.94f,1,.85f);menuRect(479,260,2,24,.8f,.94f,1,.85f);
+    }else if(style==1){
         rounded(886,107,62,330,31,0.09f,0.10f,0.12f,0.94f);
         for(unsigned i=0;i<5;++i){float y=140+66*i;if(i==selected)rounded(894,y-25,46,50,23,0.22f,0.23f,0.26f,0.9f);toolbarIcon(i,917,y,objectMode);}
         if(!detail.empty()){const float ww=std::min(680.0f,40.0f+detail.size()*10.0f);rounded((960-ww)/2,450,ww,44,13,0.08f,0.09f,0.11f,0.94f);menuText((960-ww)/2+20,457,detail,0.78f,70);}

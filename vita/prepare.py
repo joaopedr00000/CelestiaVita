@@ -1646,7 +1646,8 @@ if 'Vita B22 enable static buffer trial' not in t:
             char msg[120];std::snprintf(msg,sizeof(msg),"HUBBLE_GROUPS count=%u",groups);vita::log(msg);
         }
 '''+anchor,1)
-    t='namespace vita { bool hubbleBufferTrial(); }\n'+t
+    t='namespace vita { bool hubbleBufferTrial(); bool opaqueBufferTrial(); }\n'+t
+    t=t.replace(anchor,anchor+'''\n        // Experimental opaque non-Hubble models only; preserve alpha order and Voyager fallback.\n        if(!hubble && filename.find("voyager")==std::string::npos && model->isOpaque() && vita::opaqueBufferTrial()){\n            for(unsigned i=0;model->getMesh(i)!=NULL;++i)model->getMesh(i)->vitaStaticBuffers=true;\n            vita::log("GPU_OPAQUE_VBO opt-in");\n        }\n''',1)
     f.write_text(t)
 
 # B28: bypass the legacy mesh/index submission for the two NASA Voyager
