@@ -24,6 +24,7 @@ void menuDraw(const std::string&,const std::vector<std::string>&,unsigned,const 
 void menuEnd();
 bool loadRocketModel(const std::string& root,const std::string& file);
 bool rocketModelReady();
+void loadRocketFallback(unsigned profile);
 void clearRocketModel();
 void drawRocketModel();
 bool freezeMenuBackground();

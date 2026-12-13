@@ -23,6 +23,44 @@ std::vector<RocketBatch> rocketBatches;
 }
 bool rocketModelReady(){return !rocketBatches.empty();}
 void clearRocketModel(){std::vector<RocketBatch>().swap(rocketBatches);}
+// Original low-poly emergency representation. This is NOT the third-party
+// artwork; it lets the player see and fly offline even if a download fails.
+void loadRocketFallback(unsigned profile){
+    clearRocketModel();
+    RocketBatch hull;hull.r=.78f;hull.g=.80f;hull.b=.84f;
+    RocketBatch accent;accent.r=.22f;accent.g=.29f;accent.b=.36f;
+    auto tri=[](RocketBatch& b,float ax,float ay,float az,float bx,float by,float bz,float cx,float cy,float cz){
+        const float v[]={ax,ay,az,bx,by,bz,cx,cy,cz};b.xyz.insert(b.xyz.end(),v,v+9);
+    };
+    auto tube=[&](float z0,float z1,float r0,float r1,RocketBatch& b){
+        for(unsigned k=0;k<12;++k){
+            float a=k*6.2831853f/12,c=(k+1)*6.2831853f/12;
+            float x=std::cos(a),y=std::sin(a),X=std::cos(c),Y=std::sin(c);
+            tri(b,r0*x,r0*y,z0,r1*x,r1*y,z1,r1*X,r1*Y,z1);
+            tri(b,r0*x,r0*y,z0,r1*X,r1*Y,z1,r0*X,r0*Y,z0);
+        }
+    };
+    bool fictional=(profile>=4&&profile<=13);
+    if(fictional){
+        const float width=(profile==4||profile==7||profile==11||profile==12)?0.9f:0.62f;
+        tube(-.75f,.45f,.23f,.26f,hull);tube(.45f,.95f,.26f,0,hull);
+        for(float sign:{-1.f,1.f}){
+            tri(accent,0,.06f,.4f,sign*width,.02f,-.55f,0,.06f,-.7f);
+            tri(hull,0,-.06f,.4f,0,-.06f,-.7f,sign*width,.02f,-.55f);
+        }
+    }else{
+        float radius=(profile==3||profile==15||profile==16)?.32f:.20f;
+        tube(-.85f,.54f,radius,radius,hull);tube(.54f,.96f,radius,0,hull);
+        tube(-.98f,-.85f,radius*.8f,radius,accent);
+        for(unsigned k=0;k<4;++k){
+            float a=k*1.5707963f,x=std::cos(a),y=std::sin(a);
+            tri(accent,radius*x,radius*y,-.35f,.48f*x,.48f*y,-.85f,radius*x,radius*y,-.85f);
+        }
+    }
+    if(!hull.xyz.empty())rocketBatches.push_back(std::move(hull));
+    if(!accent.xyz.empty())rocketBatches.push_back(std::move(accent));
+    log(("ROCKET fallback original low-poly profile="+std::to_string(profile)).c_str());
+}
 bool loadRocketModel(const std::string& root,const std::string& file){
     clearRocketModel();
     // Use original 1.6.4 loaders and the selected add-on's own texture search path.
@@ -30,7 +68,7 @@ bool loadRocketModel(const std::string& root,const std::string& file){
     try {
         GeometryInfo info(file,root);
         std::unique_ptr<Geometry> geometry(info.load(info.resolve("models")));
-        Model* model=dynamic_cast<Model*>(geometry.get());if(!model)return false;
+        Model* model=dynamic_cast<Model*>(geometry.get());if(!model){log(("ROCKET loader rejected "+file).c_str());return false;}
         unsigned total=0;
         for(unsigned m=0;auto* mesh=model->getMesh(m);++m){
             const auto& vd=mesh->getVertexDescription();const auto& pos=vd.getAttribute(Mesh::Position);
@@ -70,7 +108,7 @@ bool loadRocketModel(const std::string& root,const std::string& file){
                 if(!batch.xyz.empty())rocketBatches.push_back(std::move(batch));
             }
         }
-        if(rocketBatches.empty())return false;
+        if(rocketBatches.empty()){log(("ROCKET no renderable triangles "+file).c_str());return false;}
         log(("ROCKET model loaded "+file+" triangles="+std::to_string(total)).c_str());return true;
     }catch(...){clearRocketModel();log("ROCKET model load failed");return false;}
 }
@@ -86,13 +124,13 @@ void drawRocketModel(){
     const GLfloat projection[16]={1.133337f,0,0,0,0,2,0,0,0,0,-1.013423f,-1,0,0,-.4026846f,0};glLoadMatrixf(projection);
     glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();
     glTranslatef(0,-.7f,-4.3f);glRotatef(20,1,0,0);glRotatef(180,0,1,0);
-    glActiveTexture(GL_TEXTURE0);
+    glActiveTexture(GL_TEXTURE0);glClientActiveTexture(GL_TEXTURE0);
     bindModelBuffer(GL_ARRAY_BUFFER_ARB,0);bindModelBuffer(GL_ELEMENT_ARRAY_BUFFER_ARB,0);
     glDisableClientState(GL_COLOR_ARRAY);glDisableClientState(GL_NORMAL_ARRAY);
     glEnableClientState(GL_VERTEX_ARRAY);
     for(const auto& b:rocketBatches){
         Texture* tex=b.tex>=0?GetTextureManager()->find(b.tex):nullptr;
-        if(tex){glEnable(GL_TEXTURE_2D);tex->bind();glEnableClientState(GL_TEXTURE_COORD_ARRAY);glTexCoordPointer(2,GL_FLOAT,0,b.uv.data());glColor4f(1,1,1,1);}
+        if(tex){glEnable(GL_TEXTURE_2D);tex->bind();glTexEnvi(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,GL_MODULATE);glEnableClientState(GL_TEXTURE_COORD_ARRAY);glTexCoordPointer(2,GL_FLOAT,0,b.uv.data());glColor4f(1,1,1,1);}
         else{glDisable(GL_TEXTURE_2D);glDisableClientState(GL_TEXTURE_COORD_ARRAY);glColor4f(b.r,b.g,b.b,1);}
         glVertexPointer(3,GL_FLOAT,0,b.xyz.data());glDrawArrays(GL_TRIANGLES,0,b.xyz.size()/3);
     }

@@ -1822,3 +1822,18 @@ for directory, variable in [
         sources.append(file)
 (out/'sources.cmake').write_text('set(CELESTIA_SOURCES\n'+''.join('  "'+str(f)+'"\n' for f in sources)+')\n')
 print('Prepared',len(sources),'original engine translation units')
+
+# B29 graphics diagnosis: deterministic base pass state. Night combine
+# remains gated by platform startup; never let a previous pass modulate
+# the albedo using stale texture environment or blending state.
+f=root/'src/celengine/render.cpp'
+t=f.read_text()
+if 'Vita opaque sphere base state' not in t:
+    start=t.index('static void renderSphereDefault(')
+    at=t.index('    if (lit)',start)
+    t=t[:at]+'''    // Vita opaque sphere base state
+    glDisable(GL_BLEND);
+    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+    glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+'''+t[at:]
+    f.write_text(t)

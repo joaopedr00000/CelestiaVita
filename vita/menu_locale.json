@@ -1187,23 +1187,11 @@
     "Volo spaziale",
     "Raumflug"
   ],
-  "Fly without model": [
-    "Volar sin modelo",
-    "Voler sans modèle",
-    "Vola senza modello",
-    "Ohne Modell fliegen"
-  ],
   "X Fly   Square Download   O Back": [
     "X Volar   Cuadrado Descargar   O Atrás",
     "X Voler   Carré Télécharger   O Retour",
     "X Vola   Quadrato Scarica   O Indietro",
     "X Fliegen   Quadrat Download   O Zurück"
-  ],
-  "Model unsupported; first person available": [
-    "Modelo incompatible; primera persona disponible",
-    "Modèle incompatible ; vue subjective disponible",
-    "Modello non supportato; prima persona disponibile",
-    "Modell nicht unterstützt; Egoansicht verfügbar"
   ],
   "No verified add-on for this vehicle": [
     "Sin complemento verificado para esta nave",
@@ -1234,5 +1222,23 @@
     "Hyperpropulsion fictive uniquement",
     "Iperguida solo nella finzione",
     "Hyperantrieb nur in der Fiktion"
+  ],
+  "Fly with simplified model": [
+    "Volar con modelo simplificado",
+    "Voler avec modèle simplifié",
+    "Vola con modello semplificato",
+    "Mit vereinfachtem Modell fliegen"
+  ],
+  "Simplified model; Square in hangar downloads original": [
+    "Modelo simplificado; Cuadrado en hangar descarga original",
+    "Modèle simplifié ; Carré dans le hangar télécharge l’original",
+    "Modello semplificato; Quadrato nell’hangar scarica l’original",
+    "Vereinfachtes Modell; Quadrat im Hangar lädt Original"
+  ],
+  "Model unsupported; using simplified model": [
+    "Modelo incompatible; usando modelo simplificado",
+    "Modèle incompatible ; utilisation du modèle simplifié",
+    "Modello incompatibile; uso del modello semplificato",
+    "Modell inkompatibel; vereinfachtes Modell aktiv"
   ]
 }

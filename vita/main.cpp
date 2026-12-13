@@ -401,7 +401,11 @@ int main(){
     // Diagnostic masks are opt-in and never change the normal visual profile.
     auto flags=renderer->getRenderFlags()|Renderer::ShowCometTails;
     if(markerExists("ux0:data/CelestiaVita/no-clouds.enable")){flags&=~Renderer::ShowCloudMaps;vita::log("GRAPHICS_TEST clouds disabled");}
-    if(markerExists("ux0:data/CelestiaVita/no-nightmaps.enable")){flags&=~Renderer::ShowNightMaps;vita::log("GRAPHICS_TEST night maps disabled");}
+    // Legacy night-map combine is not validated on physical VitaGL.
+    // Preserve daylight albedo by default; retain a one-file A/B opt-in.
+    if(!markerExists("ux0:data/CelestiaVita/nightmaps.enable")||markerExists("ux0:data/CelestiaVita/no-nightmaps.enable")){
+        flags&=~Renderer::ShowNightMaps;vita::log("GRAPHICS_SAFE night combine disabled");
+    }else{flags|=Renderer::ShowNightMaps;vita::log("GRAPHICS_TEST night maps opt-in");}
     if(markerExists("ux0:data/CelestiaVita/no-atmosphere.enable")){flags&=~Renderer::ShowAtmospheres;vita::log("GRAPHICS_TEST atmosphere disabled");}
     renderer->setRenderFlags(flags);
     char renderMsg[160];std::snprintf(renderMsg,sizeof(renderMsg),"GRAPHICS_FLAGS mask=0x%08x comet_tails=%d",(unsigned)renderer->getRenderFlags(),int((renderer->getRenderFlags()&Renderer::ShowCometTails)!=0));vita::log(renderMsg);

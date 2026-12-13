@@ -352,12 +352,17 @@ for stem,src in chosen.items():
             if old.suffix.lower() in exts: old.unlink()
         resized(src,folder/src.name,cap)
         if stem=="earth":
-            # Test original-color uncompressed day map instead of DXT5.
+            # Day albedo must be opaque on the fixed-function path. The
+            # source alpha can be a material/specular mask, not transparency.
             existing=next(p for p in folder.glob(src.stem+".*") if p.suffix.lower() in exts)
-            if existing.suffix.lower()==".dds":
-                target=existing.with_suffix(".png")
-                with Image.open(existing) as img: img.save(target)
-                existing.unlink();files.pop(str(existing.relative_to(root)),None);remember(src,target)
+            target=existing.with_suffix(".png")
+            with Image.open(existing) as img: rgb=img.convert("RGB")
+            rgb.save(target)
+            if existing!=target:
+                existing.unlink();files.pop(str(existing.relative_to(root)),None)
+            remember(src,target)
+            with Image.open(target) as check: assert check.mode=="RGB"
+            print("EARTH_DAY opaque RGB albedo; source color channels preserved")
         lic=src.with_name(src.name+".license")
         if lic.exists(): copy(lic,folder/lic.name)
 # Compress opaque and alpha-bearing color maps offline (DXT1/5). Leave

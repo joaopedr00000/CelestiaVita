@@ -306,7 +306,7 @@ std::vector<std::string> NavigationUI::rows()const{
         case Overlay:return {objectMode?tr("Object mode","Modo de objeto"):tr("Camera mode","Modo de câmera"),tr("Information","Informações"),tr("Search","Pesquisar"),tr("Menu","Menu"),tr("Close","Fechar")};
         case Sidebar:return {tr("Settings","Configurações"),tr("Share","Compartilhar"),tr("Search","Pesquisar"),tr("Home object","Objeto inicial"),tr("Go to object","Ir para objeto"),tr("Camera control","Controle da câmera"),tr("Time control","Controle do tempo"),tr("Script control","Controle do script"),tr("Speed control","Controle de velocidade"),tr("Browser","Navegador"),tr("Favorites","Favoritos"),tr("Eclipse finder","Buscador de eclipses"),tr("Installed add-ons","Complementos instalados"),tr("Get add-ons","Obter complementos"),tr("News archive","Arquivo de notícias"),tr("Send feedback","Enviar comentários"),tr("Help","Ajuda"),tr("Exit","Sair"),tr("Online content","Conteúdo online"),tr("Rocket flight","Modo foguete")};
         case RocketSelect:{std::vector<std::string> v;for(unsigned i=0;i<hangar::count();++i){auto s=hangar::ship(i);v.push_back(std::string(flight::profile(i).name)+(*s.id?(addon.flightInstalled(s.id)?" [OK]":" [DL]"):""));}return v;}
-        case RocketModels:{std::vector<std::string> v{tr("Fly without model","Voar sem modelo")};for(const auto& a:hangarAssets)v.push_back(a.file);return v;}
+        case RocketModels:{std::vector<std::string> v{tr("Fly with simplified model","Voar com modelo simplificado")};for(const auto& a:hangarAssets)v.push_back(a.file);return v;}
         case Info:return {tr("Select","Selecionar"),tr("Go to","Ir para"),tr("Center","Centralizar"),tr("Follow","Seguir"),tr("Chase","Perseguir"),tr("Track","Rastrear"),tr("Sync orbit","Sincronizar órbita"),tr("Lock","Fixar"),tr("Land","Pousar"),tr("Add-ons","Complementos"),tr("Online info","Info online"),tr("Subsystem","Subsistema"),tr("Mark","Marcar")};
         case Camera:return {tr("Object mode","Modo de objeto"),tr("Camera mode","Modo de câmera"),tr("Center","Centralizar"),tr("Follow","Seguir"),tr("Track","Rastrear")};
         case Scripts:{std::vector<std::string> v{tr("Stop script","Parar script")};for(const auto& f:scriptFiles){auto i=f.rfind('/');v.push_back(f.substr(i==std::string::npos?0:i+1));}return v;}
@@ -539,13 +539,14 @@ void NavigationUI::activate(){
         }break;
         case RocketSelect:{
             hangarProfile=row;hangarAssets=hangar::assets(row);
-            if(hangarAssets.empty()){startFlight(row);}
+            log(("ROCKET hangar profile="+std::to_string(row)+" installed_models="+std::to_string(hangarAssets.size())).c_str());
+            if(hangarAssets.empty()){startFlight(row);if(rocketActive&&*hangar::ship(rocketProfile).id)core.flash(tr("Simplified model; Square in hangar downloads original","Modelo simplificado; Quadrado no hangar baixa o original"),5.0);}
             else open(RocketModels);break;}
         case RocketModels:{
             const unsigned modelRow=row;startFlight(hangarProfile);
             if(rocketActive&&modelRow>0&&modelRow<=hangarAssets.size()){
-                const auto& a=hangarAssets[modelRow-1];rocketThird=loadRocketModel(a.root,a.file);
-                if(!rocketThird)core.flash(tr("Model unsupported; first person available","Modelo incompatível; primeira pessoa disponível"));
+                const auto& a=hangarAssets[modelRow-1];log(("ROCKET loading "+a.root+"/"+a.file).c_str());rocketThird=loadRocketModel(a.root,a.file);
+                if(!rocketThird){loadRocketFallback(rocketProfile);rocketThird=rocketModelReady();core.flash(tr("Model unsupported; using simplified model","Modelo incompatível; usando modelo simplificado"),5.0);}
             }break;}
         case Info:{auto& sim=*core.getSimulation();auto s=sim.getSelection();if(s.empty())break;
             if(row==9){addonBack=Info;open(Addons);break;}
@@ -801,7 +802,7 @@ void NavigationUI::startFlight(unsigned which){
     sim.getActiveObserver()->setVelocity(Vec3d(0,0,0));
     sim.setSelection(rocketBodies[home]);close();sim.setPauseState(false);sim.setTimeScale(1);
     sim.setObserverPosition(rocketOrigin+cv(rocket.pos)*(1.0/kmPerMicroLy));
-    rocketActive=true;log("ROCKET enter approximation=1");
+    rocketActive=true;loadRocketFallback(rocketProfile);rocketThird=rocketModelReady();log(("ROCKET enter approximation=1 profile="+std::to_string(rocketProfile)+" model="+std::to_string(rocketThird)).c_str());
 }
 void NavigationUI::endFlight(){
     auto& sim=*core.getSimulation();rocketActive=false;rocketThird=false;clearRocketModel();sim.setTargetSpeed(0);sim.getActiveObserver()->setVelocity(Vec3d(0,0,0));
@@ -813,6 +814,7 @@ bool NavigationUI::flightInput(const Input& n,uint32_t pressed,float dt){
     rocketInput=n;float step=std::max(0.0f,std::min(dt,.1f))*30;
     if(n.lx||n.ly)core.mouseMove(n.lx*9*step,n.ly*9*step,CelestiaCore::LeftButton);
     if(n.ry)zoom(n.ry*.08f*step);
+    if(pressed&(Cross|Up|Down|Square|Triangle))log(("ROCKET input="+std::to_string(pressed)+" status="+std::to_string(int(rocket.status))).c_str());
     const double inputSeconds=std::max(0.0,std::min(double(dt),.1));
     if(n.buttons&L)rocket.throttle=std::max(0.0,rocket.throttle-inputSeconds*.5);
     if(n.buttons&R)rocket.throttle=std::min(1.0,rocket.throttle+inputSeconds*.5);
@@ -937,7 +939,7 @@ bool NavigationUI::selfTest(){
     sim.setSelection(resolve("Sol/Earth"));open(Sidebar);row=19;activate();
     if(page!=RocketSelect){log("LAB FAIL rocket menu");return false;}
     row=4;activate();
-    if(!rocketActive||rocket.status!=flight::Landed||!rocketSamples[1].valid){log("LAB FAIL rocket start");return false;}
+    if(!rocketActive||!rocketThird||!rocketModelReady()||rocket.status!=flight::Landed||!rocketSamples[1].valid){log("LAB FAIL rocket start");return false;}
     advanceFlight(.033f);core.draw();drawFlight();
     Input warp{},neutral{};warp.buttons=Triangle;handle(warp,neutral,3300000,.033f);advanceFlight(.033f);
     if(rocket.status!=flight::Flying||!std::isfinite(rocket.pos.norm())){log("LAB FAIL rocket warp");return false;}
