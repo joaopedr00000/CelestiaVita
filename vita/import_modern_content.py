@@ -452,29 +452,7 @@ earth_report={"source":"Celestia 1.6.4/"+str(legacy_source.relative_to(root)),
 files[str(day.relative_to(root))]={"source":earth_report["source"],"sha256":digest(day)}
 solar_file=root/"data/solarsys.ssc"
 solar_text=solar_file.read_text()
-solar_text,n=re.subn(r'(?m)^(\s*Texture\s+)"earth\.\*"\s*.write_text(json.dumps({"restored":restored_materials,"unresolved":missing_materials},indent=2))
-print("B19 literal material maps restored:",len(restored_materials),"unresolved:",len(missing_materials))
-# Retain modern source attribution and license texts in candidate package.
-credit=root/"content-credits"; credit.mkdir(exist_ok=True)
-for name in ["README","COPYING","LICENSE","LICENSE.md","LICENSES"]:
-    src=modern/name
-    if src.is_dir(): shutil.copytree(src,credit/name,dirs_exist_ok=True)
-    elif src.is_file(): shutil.copy2(src,credit/name)
-manifest={"content_commit":commit,"binary_stars":count,"source_binary_stars":source_count,"star_profile":profile,"magnitude_limit":8.0 if profile=="compact" else None,"full_stars_on_disk":"data/stars-full.dat","pruned_catalogs":pruned,"star_catalogs":stars,
-          "solar_catalogs":solar,"deep_sky_catalogs":deep,"unit_adaptations":dict(conversions),
-          "official_addons":{"names":list(addon_names),"files":addon_records,"hubble":"legacy-1.6.4 B22 lossless variant retained"},
-          "textures":len(chosen),"dxt_textures":compressed_count,"model_materials":{"restored":restored_materials,"unresolved":missing_materials},"files":files,
-          "limitations":["compact resident profile; full archive accessible on demand",
-                         "legacy parser and renderer may ignore modern fields",
-                         "unobserved surfaces may contain reconstructed or illustrative regions",
-                         "no claim of full compatibility or physical Vita stability",
-                         "stars.dat has CC BY-NC 3.0 IGO restrictions"]}
-(root/"content-manifest.json").write_text(json.dumps(manifest,indent=2))
-shutil.copy2(root/"content-manifest.json",report/"content-manifest.json")
-if os.environ.get("VITA_DEEP_PROFILE","full")=="full" and pruned:
-    raise ValueError("Unexpected pruned deep/solar catalogs")
-print("Modern content:",len(stars),"STC,",len(solar),"SSC,",len(deep),"DSC,",len(chosen),"texture stems; unit adaptations",dict(conversions))
-,r'\1"earth-vita-day.png"',solar_text)
+solar_text,n=re.subn(r'(?m)^([ \t]*Texture[ \t]+)"earth\.\*"[ \t]*$',r'\1"earth-vita-day.png"',solar_text)
 assert n==1, "Unexpected Earth day texture selector"
 solar_file.write_text(solar_text)
 remember(modern/"data/solarsys.ssc",solar_file)

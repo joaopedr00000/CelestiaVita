@@ -15,8 +15,10 @@ jobs:
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
-      - name: Validate smoke script syntax before expensive build
-        run: bash -n vita/vita3k-smoke.sh
+      - name: Validate smoke and staging scripts before expensive build
+        run: |
+          bash -n vita/vita3k-smoke.sh
+          python3 -m py_compile vita/import_modern_content.py vita/prepare.py
       - name: Fetch pinned original engine and GL declarations
         run: |
           sudo apt-get update
@@ -100,7 +102,7 @@ jobs:
         run: python3 vita/package.py work/upstream work/build work/dist/CelestiaVita-0.29-test-GFX1.vpk
       - name: Verify original Earth asset and absence of rocket mode
         run: |
-          python3 - <<'PY'
+          /usr/bin/python3 - <<'PY'
           import zipfile, hashlib, json
           from PIL import Image
           from io import BytesIO
