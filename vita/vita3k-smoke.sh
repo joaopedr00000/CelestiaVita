@@ -371,7 +371,11 @@ if [[ "$lab" == 1 ]]; then
       if [[ "$(basename "$vpk")" == *0.[12][0-9]-test* ]]; then grep -q "^LAB PASS omitted star archive lookup" "$log"; fi
     fi
     if [[ "$(basename "$vpk")" == *0.[12][0-9]-test* ]]; then
-      awk '/^SPHERE_BATCH / {for(i=1;i<=NF;i++){split($i,a,"=");if(a[1]=="old_draws")old+=a[2];if(a[1]=="actual_draws")actual+=a[2]}} END{exit !(actual>0 && actual<old)}' "$log"
+      if [[ "$(basename "$vpk")" == *GFX2* ]]; then
+        grep -Eq '^GFX2_SPHERE packed=1 patches=[1-9][0-9]* vertices=[1-9][0-9]* rows=[1-9][0-9]*' "$log"
+      else
+        awk '/^SPHERE_BATCH / {for(i=1;i<=NF;i++){split($i,a,"=");if(a[1]=="old_draws")old+=a[2];if(a[1]=="actual_draws")actual+=a[2]}} END{exit !(actual>0 && actual<old)}' "$log"
+      fi
     fi
     ! grep -Eq 'GL_ERROR|LAB FAIL|FATAL:|std::bad_alloc|unknown C\+\+ exception|CPUPOOL serial comparison FAIL' "$log"
     echo "PASS: five deep sky journeys, sprite submission, screenshots, return to Earth" | tee "$report/dso-result.txt"
