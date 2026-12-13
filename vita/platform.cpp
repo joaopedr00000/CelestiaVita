@@ -230,6 +230,7 @@ bool uploadModelBuffer(unsigned target,unsigned& id,const void* data,unsigned by
     char msg[96];std::snprintf(msg,sizeof(msg),"MODEL_BUFFER static target=%u bytes=%u",target,bytes);log(msg);return true;
 }
 void bindModelBuffer(unsigned target,unsigned id){glBindBuffer(target,id);}
+void resetPlanetTextureUnit(){glActiveTexture(GL_TEXTURE0);glClientActiveTexture(GL_TEXTURE0);}
 void deleteModelBuffer(unsigned id){GLuint buffer=id;if(buffer)glDeleteBuffers(1,&buffer);}
 void setLogMeasurement(bool active){
     LogGuard guard;
