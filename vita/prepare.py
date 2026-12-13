@@ -1838,9 +1838,11 @@ if 'Vita GFX1 day upload' not in t:
 f=root/'src/celengine/render.cpp'
 t=f.read_text()
 if 'Vita GFX1 explicit base state' not in t:
+    t='namespace vita { void resetPlanetTextureUnit(); }\n'+t
     i=t.index('static void renderSphereDefault(')
     a=t.index('    if (lit)',i)
     t=t[:a]+'''    // Vita GFX1 explicit base state
+    vita::resetPlanetTextureUnit();
     glDisable(GL_BLEND);
     glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
     glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
