@@ -568,7 +568,7 @@ void menuDraw(const std::string& title,const std::vector<std::string>& rows,unsi
         for(unsigned i=first;i<rows.size()&&i<first+8;++i){float y=120+42.0f*(i-first);
             if(i==selected)rounded(558,y,376,40,8,0.18f,0.18f,0.20f,1);
             const bool disabled=rows[i].find("(unavailable)")!=std::string::npos||rows[i].find("(indispon")!=std::string::npos;
-            static const unsigned sidebarIds[]={6,7,3,8,9,1,10,11,12,13,14,15,16,17,18,19,20,21,13};iconDraw(sidebarIds[i],580,y+20,27,disabled?0.45f:1);
+            static const unsigned sidebarIds[]={6,7,3,8,9,1,10,11,12,13,14,15,16,17,18,19,20,21,13,9};iconDraw(sidebarIds[i<sizeof(sidebarIds)/sizeof(sidebarIds[0])?i:0],580,y+20,27,disabled?0.45f:1);
             menuText(608,y+5,rows[i],0.76f,31,disabled?0.43f:1);
             if(i==0||i==4||i==8||i==11||i==14)menuRect(608,y+40,325,1,0.22f,0.22f,0.23f,1);
         }

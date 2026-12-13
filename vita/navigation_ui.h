@@ -4,6 +4,7 @@
 #include "addon_manager.h"
 #include "rocket_physics.h"
 #include <celengine/univcoord.h>
+#include <celengine/selection.h>
 #include <celestia/celestiacore.h>
 #include <string>
 #include <vector>

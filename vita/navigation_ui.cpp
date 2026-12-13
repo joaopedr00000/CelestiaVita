@@ -794,8 +794,9 @@ bool NavigationUI::flightInput(const Input& n,uint32_t pressed,float dt){
     rocketInput=n;float step=std::max(0.0f,std::min(dt,.1f))*30;
     if(n.lx||n.ly)core.mouseMove(n.lx*9*step,n.ly*9*step,CelestiaCore::LeftButton);
     if(n.ry)zoom(n.ry*.08f*step);
-    if(n.buttons&L)rocket.throttle=std::max(0.0,rocket.throttle-dt*.5);
-    if(n.buttons&R)rocket.throttle=std::min(1.0,rocket.throttle+dt*.5);
+    const double inputSeconds=std::max(0.0,std::min(double(dt),.1));
+    if(n.buttons&L)rocket.throttle=std::max(0.0,rocket.throttle-inputSeconds*.5);
+    if(n.buttons&R)rocket.throttle=std::min(1.0,rocket.throttle+inputSeconds*.5);
     if(pressed&(Left|Right)){
         for(unsigned i=0;i<flightCount;++i){rocketTarget=(rocketTarget+flightCount+(pressed&Right?1:-1))%flightCount;
             if(rocketSamples[rocketTarget].valid)break;}
@@ -844,7 +845,7 @@ void NavigationUI::drawFlight(){
     if(!rocketActive)return;
     unsigned near=flight::nearest(rocket,rocketSamples,flightCount);
     double alt=0,speed=rocket.vel.norm();
-    if(near<flightCount){const auto& b=rocketSamples[near];alt=rocket.pos.norm();alt=(rocket.pos-b.center).norm()-b.radius;speed=(rocket.vel-b.velocity).norm();}
+    if(near<flightCount){const auto& b=rocketSamples[near];alt=(rocket.pos-b.center).norm()-b.radius;speed=(rocket.vel-b.velocity).norm();}
     char a[128],b[128],c[128];
     const auto p=flight::profile(rocketProfile);
     const char* status=rocket.status==flight::Landed?"LANDED":rocket.status==flight::Crashed?"CRASHED":rocket.status==flight::Warp?"HYPERDRIVE":"FLIGHT";
@@ -910,6 +911,21 @@ bool NavigationUI::selfTest(){
     handle(down,up,3000000,0.033f);handle(move,down,3100000,0.033f);handle(up,move,3200000,0.033f);
     if(page!=Catalog||menuFirst==0){log("LAB FAIL menu drag");return false;}
     close();log("LAB PASS menu drag no accidental selection");
+    // Exercise the actual flight-menu integration on the emulator, not just the pure solver.
+    const Selection beforeFlight=sim.getSelection();const UniversalCoord beforePosition=sim.getObserver().getPosition();
+    const bool beforePause=sim.getPauseState();const double beforeScale=sim.getTimeScale();
+    sim.setSelection(resolve("Sol/Earth"));open(Sidebar);row=19;activate();
+    if(page!=RocketSelect){log("LAB FAIL rocket menu");return false;}
+    row=4;activate();
+    if(!rocketActive||rocket.status!=flight::Landed||!rocketSamples[1].valid){log("LAB FAIL rocket start");return false;}
+    advanceFlight(.033f);core.draw();drawFlight();
+    Input warp{},neutral{};warp.buttons=Triangle;handle(warp,neutral,3300000,.033f);advanceFlight(.033f);
+    if(rocket.status!=flight::Flying||!std::isfinite(rocket.pos.norm())){log("LAB FAIL rocket warp");return false;}
+    core.draw();drawFlight();
+    Input leave{};leave.buttons=Circle;handle(leave,neutral,3400000,.033f);
+    if(rocketActive||paused()||sim.getPauseState()!=beforePause||sim.getTimeScale()!=beforeScale){log("LAB FAIL rocket exit");return false;}
+    sim.setSelection(beforeFlight);sim.setObserverPosition(beforePosition);core.vitaResetClock();
+    log("LAB PASS rocket menu land warp exit");
     return true;
 }
 }
