@@ -18,7 +18,7 @@ struct Pool {
     std::atomic<bool> stopping{false},failed{false},cancelProbe{false};
     std::atomic<unsigned> next{0},gate{0};
     // Bits 0..2: offered but unclaimed. Bits 3..5: actively using batch data.
-    unsigned cooldown[3]={},misses[3]={},offers[3]={},skips[3]={};
+    unsigned cooldown[3]={},meshCooldown[3]={},misses[3]={},offers[3]={},skips[3]={};
     unsigned serialSmall=0,chunk=1,granularity=256,pressure=0,relaxed=0;
     std::atomic<int> probe{-1};
     Task task=nullptr;
@@ -29,7 +29,8 @@ struct Pool {
     uint64_t elapsed[4]={},sums[4]={},wakeDelay[4]={},wakePeak[4]={};
     uint64_t dispatchTime=0;
     uint64_t waitSum=0,waitPeak=0,wallSum=0; unsigned windowBatches=0;
-    unsigned batches=0,meshBatches=0;
+    unsigned batches=0,meshBatches=0,meshJobs[4]={};
+    uint64_t meshWait=0,meshWall=0;
 } pool;
 void consume(unsigned lane){
     const uint64_t start=sceKernelGetProcessTimeWide();
@@ -155,10 +156,11 @@ bool parallelStarJobs(Task task,void* context,unsigned jobs,Bounded bounded){
     pool.next.store(0,std::memory_order_relaxed);
     pool.dispatchTime=sceKernelGetProcessTimeWide();
     unsigned offered=0;
+    unsigned* cooldown=bounded?pool.cooldown:pool.meshCooldown;
     for(unsigned i=0;i<4;++i){pool.counts[i]=0;pool.elapsed[i]=0;pool.wakeDelay[i]=0;}
     pool.chunk=jobs>=256?2u:1u;
     for(unsigned i=0;i<pool.workers;++i){
-        if(pool.cooldown[i]){--pool.cooldown[i];++pool.skips[i];continue;}
+        if(cooldown[i]){--cooldown[i];++pool.skips[i];continue;}
         if(i==2&&(jobs<32||!bounded)){++pool.skips[i];continue;}
         offered|=1u<<i;++pool.offers[i];
     }
@@ -176,15 +178,15 @@ bool parallelStarJobs(Task task,void* context,unsigned jobs,Bounded bounded){
         else sceKernelDelayThread(50);
     }
     for(unsigned i=0;i<pool.workers;++i){
-        if(closing&(1u<<i)){++pool.misses[i];pool.cooldown[i]=4;}
-        else if((offered&(1u<<i))&&pool.wakeDelay[i+1]>(i==2?1000u:2000u))pool.cooldown[i]=i==2?8:4;
+        if(closing&(1u<<i)){++pool.misses[i];cooldown[i]=4;}
+        else if((offered&(1u<<i))&&pool.wakeDelay[i+1]>(i==2?1000u:2000u))cooldown[i]=i==2?8:4;
     }
     const uint64_t batchEnd=sceKernelGetProcessTimeWide();
     const uint64_t waitUs=batchEnd-waitStart;
     pool.waitSum+=waitUs;pool.wallSum+=batchEnd-batchStart;++pool.windowBatches;
     // Hysteresis prevents a single scheduling spike changing the job layout.
     // A finer partition limits the amount of work a preempted worker owns.
-    if(!bounded)++pool.meshBatches;
+    if(!bounded){++pool.meshBatches;pool.meshWait+=waitUs;pool.meshWall+=batchEnd-batchStart;for(unsigned i=0;i<4;++i)pool.meshJobs[i]+=pool.counts[i];}
     else if(waitUs>2000u&&waitUs*3u>batchEnd-batchStart){
         pool.relaxed=0;
         if(++pool.pressure>=8){if(pool.granularity>64)pool.granularity/=2;pool.pressure=0;}
@@ -203,7 +205,11 @@ bool parallelStarJobs(Task task,void* context,unsigned jobs,Bounded bounded){
         for(unsigned i=0;i<3;++i){pool.offers[i]=pool.misses[i]=pool.skips[i]=0;}
         pool.serialSmall=0;
         for(unsigned i=0;i<4;++i)pool.wakePeak[i]=0;
-        pool.waitSum=pool.waitPeak=pool.wallSum=0;pool.windowBatches=0;pool.meshBatches=0;
+        if(pool.meshBatches){
+            std::snprintf(msg,sizeof(msg),"CPUPOOL_MESH batches=%u jobs=%u,%u,%u,%u wait_avg_us=%llu wall_avg_us=%llu",pool.meshBatches,pool.meshJobs[0],pool.meshJobs[1],pool.meshJobs[2],pool.meshJobs[3],(unsigned long long)(pool.meshWait/pool.meshBatches),(unsigned long long)(pool.meshWall/pool.meshBatches));log(msg);
+        }
+        pool.waitSum=pool.waitPeak=pool.wallSum=0;pool.windowBatches=0;pool.meshBatches=0;pool.meshWait=pool.meshWall=0;
+        for(unsigned i=0;i<4;++i)pool.meshJobs[i]=0;
         for(unsigned i=0;i<4;++i){pool.sum[i]=0;pool.sums[i]=0;}
     }
     return !pool.failed.load(std::memory_order_acquire);
