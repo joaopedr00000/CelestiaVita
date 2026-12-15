@@ -511,10 +511,10 @@ if 'Vita B06 render checkpoints' not in s:
     s='#include <cstdio>\n#include <cstring>\n#include <cmath>\n#include <algorithm>\nnamespace vita { void glCheckpoint(const char*); bool traceRender(); void log(const char*); }\n'+s
     anchor='    // Translate the camera before rendering the stars'
     assert anchor in s
-    s=s.replace(anchor,'    vita::glCheckpoint("deep_sky"); // Vita B06 render checkpoints\n'+anchor,1)
+    s=s.replace(anchor,'    if(vita::traceRender())vita::glCheckpoint("deep_sky"); // Vita B06 render checkpoints\n'+anchor,1)
     anchor='    glTranslatef(-observerPosLY.x, -observerPosLY.y, -observerPosLY.z);'
     assert anchor in s
-    s=s.replace(anchor,'    vita::glCheckpoint("stars");\n'+anchor,1)
+    s=s.replace(anchor,'    if(vita::traceRender())vita::glCheckpoint("stars");\n'+anchor,1)
     anchor='''            // Set the depth range for this interval--each interval is allocated an'''
     assert anchor in s
     s=s.replace(anchor,'''            if(vita::traceRender())
@@ -526,7 +526,7 @@ if 'Vita B06 render checkpoints' not in s:
 '''+anchor,1)
     anchor='        glDepthRange(0, 1);'
     assert anchor in s
-    s=s.replace(anchor,anchor+'\n        vita::glCheckpoint("planet_depth_pass");',1)
+    s=s.replace(anchor,anchor+'\n        if(vita::traceRender())vita::glCheckpoint("planet_depth_pass");',1)
     render.write_text(s)
 texture=root/'src/celengine/texture.cpp'
 s=texture.read_text()
@@ -709,7 +709,7 @@ if 'Vita B11 focused DSO' not in s:
         if(!wait){
             const double d=std::max(1.0e-6,centerDistance-bound);
             dsoRenderer.process(selected,d,selected->getAbsoluteMagnitude());
-            vita::glCheckpoint("focused_dso");
+            if(vita::traceRender())vita::glCheckpoint("focused_dso");
         }
     }'''+s[end:]
     anchor='            if (brightness < 0)'
