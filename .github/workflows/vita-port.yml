@@ -130,17 +130,40 @@ jobs:
       - name: Install emulator runtime dependencies
         run: sudo apt-get install -y xvfb xauth mesa-utils mesa-vulkan-drivers vulkan-tools libgl1-mesa-dri libegl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-xinerama0 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libasound2t64 imagemagick
       - name: Execute exact VPK in Vita3K (CPU, normal boot, planet and deep sky regression)
+        id: smoke
         env:
           GITHUB_TOKEN: ${{ github.token }}
           VITA_SHADER_COMPILER_URL: ${{ secrets.VITA_SHADER_COMPILER_URL }}
           VITA_SHADER_COMPILER_SHA256: ${{ secrets.VITA_SHADER_COMPILER_SHA256 }}
-        run: xvfb-run -a -s "-screen 0 1280x800x24 +extension GLX" bash vita/vita3k-smoke.sh work/dist/CelestiaVita-0.29-test-GFX2-PERF60-HW.vpk work/build-report
+        run: |
+          set +e
+          xvfb-run -a -s "-screen 0 1280x800x24 +extension GLX" bash vita/vita3k-smoke.sh work/dist/CelestiaVita-0.29-test-GFX2-PERF60-HW.vpk work/build-report
+          rc=$?
+          set -e
+          if [[ "$rc" == 78 ]] && grep -qx 'PASS: native ARM simulation without graphics' work/build-report/cpu-result.txt && test -s work/build-report/graphics-blocked.txt; then
+            echo 'graphics=blocked' >> "$GITHUB_OUTPUT"
+            echo '::warning::CPU regression passed; graphical validation blocked by missing authorized shader compiler. This is NOT a validated VPK.'
+            printf '%s\n' '## CPU-only candidate — graphics not validated' 'ARM simulation and package integrity passed. Normal graphical boot was not tested because the authorized shader compiler is absent. This artifact is NOT a stable release.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [[ "$rc" != 0 ]]; then exit "$rc"; fi
+          echo 'graphics=verified' >> "$GITHUB_OUTPUT"
       - name: Archive VPK only after Vita3K regression passes
-        if: success()
+        if: success() && steps.smoke.outputs.graphics == 'verified'
         uses: actions/upload-artifact@v4
         with:
           name: CelestiaVita-B29-GFX2-PERF60-HW-no-rockets
           path: work/dist/*
+          if-no-files-found: error
+      - name: Archive CPU-tested candidate separately when graphics is blocked
+        if: success() && steps.smoke.outputs.graphics == 'blocked'
+        uses: actions/upload-artifact@v4
+        with:
+          name: CelestiaVita-B29-PERF60-HW-CPU-ONLY-GRAPHICS-UNTESTED
+          path: |
+            work/dist/*
+            work/build-report/cpu-result.txt
+            work/build-report/graphics-blocked.txt
           if-no-files-found: error
       - name: Archive diagnostic evidence only
         if: always()
