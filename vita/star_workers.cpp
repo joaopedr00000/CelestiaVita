@@ -12,6 +12,7 @@ using Task=void(*)(void*,unsigned);
 using Bounded=bool(*)(void*,unsigned);
 struct Pool {
     SceUID threads[3]={-1,-1,-1}, wake[3]={-1,-1,-1}, done[3]={-1,-1,-1};
+    SceUID batchDone=-1;
     bool attempted=false,ready=false;
     unsigned workers=0;
     std::atomic<bool> stopping{false},failed{false},cancelProbe{false};
@@ -28,7 +29,7 @@ struct Pool {
     uint64_t elapsed[4]={},sums[4]={},wakeDelay[4]={},wakePeak[4]={};
     uint64_t dispatchTime=0;
     uint64_t waitSum=0,waitPeak=0,wallSum=0; unsigned windowBatches=0;
-    unsigned batches=0;
+    unsigned batches=0,meshBatches=0;
 } pool;
 void consume(unsigned lane){
     const uint64_t start=sceKernelGetProcessTimeWide();
@@ -81,6 +82,7 @@ int worker(SceSize,void* args){
                     std::memory_order_acq_rel,std::memory_order_acquire)){
                 consume(i+1);
                 pool.gate.fetch_and(~running,std::memory_order_acq_rel);
+                if(pool.batchDone>=0)sceKernelSignalSema(pool.batchDone,1);
                 break;
             }
         }
@@ -114,11 +116,15 @@ bool spawn(unsigned i){
 void stopStarWorkers(){
     pool.stopping.store(true,std::memory_order_release);
     for(unsigned i=0;i<3;++i)dispose(i);
+    // The shared notification is used until process exit if a worker could
+    // not be joined; never delete an object that worker might still signal.
+    if(pool.batchDone>=0&&pool.threads[0]<0&&pool.threads[1]<0&&pool.threads[2]<0){sceKernelDeleteSema(pool.batchDone);pool.batchDone=-1;}
     pool.ready=false;
 }
 bool startStarWorkers(bool allowFourth){
     if(pool.attempted)return pool.ready;
     pool.attempted=true;
+    pool.batchDone=sceKernelCreateSema("CelestiaBatchDone",0,0,3,nullptr);
     for(unsigned i=0;i<2;++i){
         if(!spawn(i)){stopStarWorkers();log("CPUPOOL serial fallback");return false;}
         ++pool.workers;
@@ -156,13 +162,19 @@ bool parallelStarJobs(Task task,void* context,unsigned jobs,Bounded bounded){
         if(i==2&&(jobs<32||!bounded)){++pool.skips[i];continue;}
         offered|=1u<<i;++pool.offers[i];
     }
+    if(pool.batchDone>=0)while(sceKernelPollSema(pool.batchDone,1)>=0){}
     pool.gate.store(offered,std::memory_order_release);
     for(unsigned i=0;i<pool.workers;++i)if(offered&(1u<<i))sceKernelSignalSema(pool.wake[i],1);
     consume(0);
     const uint64_t waitStart=sceKernelGetProcessTimeWide();
     // Atomic close: cancel only unclaimed offers; running workers must finish.
     const unsigned closing=pool.gate.fetch_and(0x38u,std::memory_order_acq_rel);
-    while(pool.gate.load(std::memory_order_acquire)&0x38u)sceKernelDelayThread(50);
+    while(pool.gate.load(std::memory_order_acquire)&0x38u){
+        // A completion event wakes the caller immediately; stale notifications
+        // are harmless because the acquire-load of gate is authoritative.
+        if(pool.batchDone>=0){SceUInt timeout=1000;sceKernelWaitSema(pool.batchDone,1,&timeout);}
+        else sceKernelDelayThread(50);
+    }
     for(unsigned i=0;i<pool.workers;++i){
         if(closing&(1u<<i)){++pool.misses[i];pool.cooldown[i]=4;}
         else if((offered&(1u<<i))&&pool.wakeDelay[i+1]>(i==2?1000u:2000u))pool.cooldown[i]=i==2?8:4;
@@ -172,7 +184,8 @@ bool parallelStarJobs(Task task,void* context,unsigned jobs,Bounded bounded){
     pool.waitSum+=waitUs;pool.wallSum+=batchEnd-batchStart;++pool.windowBatches;
     // Hysteresis prevents a single scheduling spike changing the job layout.
     // A finer partition limits the amount of work a preempted worker owns.
-    if(waitUs>2000u&&waitUs*3u>batchEnd-batchStart){
+    if(!bounded)++pool.meshBatches;
+    else if(waitUs>2000u&&waitUs*3u>batchEnd-batchStart){
         pool.relaxed=0;
         if(++pool.pressure>=8){if(pool.granularity>64)pool.granularity/=2;pool.pressure=0;}
     }else{
@@ -184,13 +197,13 @@ bool parallelStarJobs(Task task,void* context,unsigned jobs,Bounded bounded){
     for(unsigned i=0;i<=pool.workers;++i){pool.sum[i]+=pool.counts[i];pool.sums[i]+=pool.elapsed[i];if(pool.wakeDelay[i]>pool.wakePeak[i])pool.wakePeak[i]=pool.wakeDelay[i];}
     if(pool.batches==1||pool.batches%60==0){
         char msg[320];std::snprintf(msg,sizeof(msg),"CPUPOOL batches=%u lanes=%u cores=%u,%u,%u,%u jobs=%u,%u,%u,%u work_us=%llu,%llu,%llu,%llu",pool.batches,pool.workers+1,pool.cpu[0],pool.cpu[1],pool.cpu[2],pool.cpu[3],pool.sum[0],pool.sum[1],pool.sum[2],pool.sum[3],(unsigned long long)pool.sums[0],(unsigned long long)pool.sums[1],(unsigned long long)pool.sums[2],(unsigned long long)pool.sums[3]);log(msg);
-        std::snprintf(msg,sizeof(msg),"CPUPOOL_WAIT batches=%u count=%u wait_avg_us=%llu wait_peak_us=%llu wall_avg_us=%llu",pool.batches,pool.windowBatches,(unsigned long long)(pool.waitSum/pool.windowBatches),(unsigned long long)pool.waitPeak,(unsigned long long)(pool.wallSum/pool.windowBatches));log(msg);
+        std::snprintf(msg,sizeof(msg),"CPUPOOL_WAIT batches=%u count=%u mesh_batches=%u wait_avg_us=%llu wait_peak_us=%llu wall_avg_us=%llu",pool.batches,pool.windowBatches,pool.meshBatches,(unsigned long long)(pool.waitSum/pool.windowBatches),(unsigned long long)pool.waitPeak,(unsigned long long)(pool.wallSum/pool.windowBatches));log(msg);
         std::snprintf(msg,sizeof(msg),"CPUPOOL_WAKE batches=%u peak_us=%llu,%llu,%llu,%llu",pool.batches,(unsigned long long)pool.wakePeak[0],(unsigned long long)pool.wakePeak[1],(unsigned long long)pool.wakePeak[2],(unsigned long long)pool.wakePeak[3]);log(msg);
         std::snprintf(msg,sizeof(msg),"CPUPOOL_ADAPT batches=%u offers=%u,%u,%u cancelled=%u,%u,%u cooldown_skips=%u,%u,%u serial_small=%u chunk=%u grain=%u cpu3_bounded=1",pool.batches,pool.offers[0],pool.offers[1],pool.offers[2],pool.misses[0],pool.misses[1],pool.misses[2],pool.skips[0],pool.skips[1],pool.skips[2],pool.serialSmall,pool.chunk,pool.granularity);log(msg);
         for(unsigned i=0;i<3;++i){pool.offers[i]=pool.misses[i]=pool.skips[i]=0;}
         pool.serialSmall=0;
         for(unsigned i=0;i<4;++i)pool.wakePeak[i]=0;
-        pool.waitSum=pool.waitPeak=pool.wallSum=0;pool.windowBatches=0;
+        pool.waitSum=pool.waitPeak=pool.wallSum=0;pool.windowBatches=0;pool.meshBatches=0;
         for(unsigned i=0;i<4;++i){pool.sum[i]=0;pool.sums[i]=0;}
     }
     return !pool.failed.load(std::memory_order_acquire);
