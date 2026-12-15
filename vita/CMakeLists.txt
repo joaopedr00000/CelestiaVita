@@ -37,7 +37,8 @@ target_compile_definitions(celestia_vita PRIVATE CELESTIA_VITA=1 CELX LUA_VER=0x
 target_compile_options(celestia_vita PRIVATE -Os -Wno-deprecated-declarations -Wno-psabi)
 # Target hot render code only, preserve double-precision astronomy and strict FP.
 set_source_files_properties(neon_lab.cpp PROPERTIES COMPILE_OPTIONS "-O3;-mfpu=neon;-ffp-contract=off")
-set_source_files_properties("${UPSTREAM_DIR}/src/celengine/staroctree.cpp" "${UPSTREAM_DIR}/src/celengine/lodspheremesh.cpp" "${UPSTREAM_DIR}/src/celengine/render.cpp" PROPERTIES COMPILE_OPTIONS "-O2;-ffp-contract=off")
+set_source_files_properties("${UPSTREAM_DIR}/src/celengine/staroctree.cpp" "${UPSTREAM_DIR}/src/celengine/lodspheremesh.cpp" star_workers.cpp PROPERTIES COMPILE_OPTIONS "-O3;-mtune=cortex-a9;-ffp-contract=off")
+set_source_files_properties("${UPSTREAM_DIR}/src/celengine/render.cpp" PROPERTIES COMPILE_OPTIONS "-O2;-mtune=cortex-a9;-ffp-contract=off")
 target_compile_options(celestia_lua PRIVATE -Os)
 # Reserve address space for vita-elf-create module and import metadata, independently of code size.
 # The VitaSDK binutils linker script aligns the data segment after __sce_headroom.
