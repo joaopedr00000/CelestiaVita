@@ -305,6 +305,12 @@ bool allowTextureUpload(unsigned w,unsigned h,unsigned levels){
     std::snprintf(msg,sizeof(msg),"TEXTURE_BUDGET [VMEM-bound] status=guard_rejected cause=conservative_rgba8_bound width=%u height=%u levels=%u vmem_free=%u ram_free=%u actual_allocator_limit=unmeasured",w,h,levels,(unsigned)vram,(unsigned)ram);
     log(msg);return false;
 }
+void sampleTextureMemory(){
+    if(!graphicsReady)return;
+    const unsigned ram=(unsigned)vglMemFree(VGL_MEM_RAM),vram=(unsigned)vglMemFree(VGL_MEM_VRAM);
+    peakPoolRam=std::max(peakPoolRam,usedBytes((unsigned)vglMemTotal(VGL_MEM_RAM),ram));
+    peakPoolVram=std::max(peakPoolVram,usedBytes((unsigned)vglMemTotal(VGL_MEM_VRAM),vram));
+}
 void logMemory(){
     char msg[512];
     const unsigned ram=(unsigned)vglMemFree(VGL_MEM_RAM),vram=(unsigned)vglMemFree(VGL_MEM_VRAM);
