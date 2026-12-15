@@ -420,12 +420,19 @@ void vitaStarTask(void* ctx,unsigned i) {
         q.position=obsPosition;q.planes=frustumPlanes;q.limit=limitingFactor;
         q.jobs.clear();
         const unsigned grain=vita::starJobGranularity();
-        const unsigned splitDepth=grain==64?16u:grain==128?15u:14u;
-        std::function<void(const StarOctree*,float,unsigned)> plan;
-        plan=[&](const StarOctree* node,float extent,unsigned depth){
+        const unsigned splitDepth=grain==64?15u:grain==128?14u:13u;
+        // Precompute per-plane AABB factors once; no std::function allocation.
+        struct Planner {
+        VitaStarQuery& q;
+        const Point3f& obsPosition;
+        const Planef* frustumPlanes;
+        float limitingFactor;
+        unsigned grain,splitDepth;
+        float planeRadius[5];
+        void walk(const StarOctree* node,float extent,unsigned depth) {
             for(unsigned i=0;i<5;++i){
                 const Planef& plane=frustumPlanes[i];
-                float r=extent*(abs(plane.normal.x)+abs(plane.normal.y)+abs(plane.normal.z));
+                float r=extent*planeRadius[i];
                 if(plane.normal*Vec3f(node->cellCenterPos.x,node->cellCenterPos.y,node->cellCenterPos.z)-plane.d < -r)return;
             }
             // Beyond the coarse upper levels, dispatch complete branches.
@@ -440,15 +447,22 @@ void vitaStarTask(void* ctx,unsigned i) {
                 q.jobs.push_back(VitaStarJob{NULL,node->_firstObject+i,count,extent,dimmest});
             }
             if(node->_children!=NULL&&(minDistance<=0||astro::absToAppMag(node->exclusionFactor,minDistance)<=limitingFactor))
-                for(unsigned i=0;i<8;++i)plan(node->_children[i],extent*0.5f,depth+1);
+                for(unsigned i=0;i<8;++i)walk(node->_children[i],extent*0.5f,depth+1);
+        }
         };
-        plan(this,scale,0);
+        Planner plan={q,obsPosition,frustumPlanes,limitingFactor,grain,splitDepth,{}};
+        for(unsigned i=0;i<5;++i){const auto& n=frustumPlanes[i].normal;plan.planeRadius[i]=abs(n.x)+abs(n.y)+abs(n.z);}
+        plan.walk(this,scale,0);
         // Avoid scheduling more work than the query actually contains.
-        if(q.jobs.size()>=4)
+        if(!q.jobs.empty())
         {
             if(q.result.size()<q.jobs.size())q.result.resize(q.jobs.size());
             for(unsigned i=0;i<q.jobs.size();++i)q.result[i].hits.clear();
-            if(vita::parallelStarJobs(vitaStarTask,&q,(unsigned)q.jobs.size(),vitaStarBounded))
+            // Small/failed dispatch: execute the already planned ranges, not
+            // a redundant second octree traversal. Clear partial results first.
+            if(!vita::parallelStarJobs(vitaStarTask,&q,(unsigned)q.jobs.size(),vitaStarBounded)){
+                for(unsigned i=0;i<q.jobs.size();++i){q.result[i].hits.clear();vitaStarTask(&q,i);}
+            }
             {
                 ++queries;
                 if(!checked)
@@ -471,13 +485,13 @@ void vitaStarTask(void* ctx,unsigned i) {
                     q.cachedRoot=this;q.cachedScale=scale;
                     for(unsigned i=0;i<5;++i)q.cachedPlanes[i]=frustumPlanes[i];
                     q.cacheValid=true;
+                    const bool sample=queries==1||queries%120==0;
                     unsigned hits=0,records=0,branches=0;
                     for(unsigned i=0;i<q.jobs.size();++i){
-                        records+=q.jobs[i].count;
-                        branches+=q.jobs[i].subtree!=NULL;
-                        for(const auto& hit:q.result[i].hits){processor.process(*hit.star,hit.distance,hit.mag);++hits;}
+                        if(sample){records+=q.jobs[i].count;branches+=q.jobs[i].subtree!=NULL;hits+=q.result[i].hits.size();}
+                        for(const auto& hit:q.result[i].hits)processor.process(*hit.star,hit.distance,hit.mag);
                     }
-                    if(queries==1||queries%120==0){
+                    if(sample){
                         char msg[160];std::snprintf(msg,sizeof(msg),"STARJOBS queries=%u tasks=%u local_records=%u subtrees=%u visible=%u",queries,(unsigned)q.jobs.size(),records,branches,hits);vita::log(msg);
                     }
                     return;
