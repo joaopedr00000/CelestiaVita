@@ -1221,10 +1221,11 @@ if 'Vita B18 texture timing' not in t:
     const auto vitaUploadStart=sceKernelGetProcessTimeWide();
 '''+anchor+'''
     const auto vitaUploadEnd=sceKernelGetProcessTimeWide();
+    vita::sampleTextureMemory();
     std::snprintf(vitaMsg,sizeof(vitaMsg),"TEXTURE_TIMING file=%s read_decode_us=%llu upload_submit_us=%llu",filename.c_str(),(unsigned long long)(vitaDecodeEnd-vitaDecodeStart),(unsigned long long)(vitaUploadEnd-vitaUploadStart));
     vita::log(vitaMsg);''',1)
     t=t[:start]+part+t[end:]
-    f.write_text('#include <psp2/kernel/processmgr.h>\nnamespace vita { bool allowTextureUpload(unsigned,unsigned,unsigned); }\n'+t)
+    f.write_text('#include <psp2/kernel/processmgr.h>\nnamespace vita { bool allowTextureUpload(unsigned,unsigned,unsigned); void sampleTextureMemory(); }\n'+t)
 
 # B18: coarse CPU-side stage timers. Report accumulated wall time, not GPU
 # execution time; nested body stages include their own submission costs.
