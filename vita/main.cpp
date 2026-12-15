@@ -50,6 +50,7 @@ void dsoLabRecord(unsigned n){dsoSprites+=n;}
 void reportRenderStages(unsigned frame);
 void reportModels(unsigned frame);
 void setPresentationVsync(bool enabled);
+void initHardwareBudget();
 }
 namespace {
 // The same engine and renderer are exercised by the internal test mode.
@@ -334,6 +335,10 @@ int main(){
     try {
     vita::beginLog();
     vita::log("=== Celestia Vita B29 startup ===");
+    vita::initHardwareBudget();
+    char clocks[200];
+    std::snprintf(clocks,sizeof(clocks),"CLOCK_TARGET [CPU-bound] status=unmeasured cause=clock_profile cpu_mhz=%d gpu_mhz=%d target_cpu=500 target_gpu=222 automatic_overclock=0",scePowerGetArmClockFrequency(),scePowerGetGpuClockFrequency());
+    vita::log(clocks);
     char heapMsg[100];
     std::snprintf(heapMsg,sizeof(heapMsg),"B29: configured newlib heap %u MiB",_newlib_heap_size_user/(1024u*1024u));
     vita::log(heapMsg);
@@ -674,6 +679,14 @@ int main(){
                 cadence.clear();
             }
             std::snprintf(msg,sizeof(msg),"PACER frames=%u count=%u target=%u work_ms=%.3f sleep_ms=%.3f peak_work_ms=%.3f over_budget=%u",frames,sampled,limitLab?0u:targetFps,sumWork/div,sumWait/div,peakWork/1000.0,overBudget);
+            vita::log(msg);
+            const uint64_t cpu=sumInput+sumTick, submit=sumDraw, present=sumSync+sumSwap;
+            const uint64_t budget=frameBudgetUs*sampled;
+            const bool late=sumWork>budget;
+            // Draw and swap wall times can include driver waits. Never infer GPU saturation from them.
+            const char* status=late&&cpu>=submit&&cpu>=present?"suspected":"not_established";
+            const char* cause=late&&cpu>=submit&&cpu>=present?"main_input_tick_wall_time":(!late?"within_average_frame_budget":"driver_or_other_wall_time");
+            std::snprintf(msg,sizeof(msg),"BOTTLENECK [CPU-bound] status=%s cause=%s main_logic_us=%llu submit_us=%llu present_us=%llu budget_us=%llu over_budget_frames=%u [GPU-bound] status=unmeasured [bandwidth-bound] status=unmeasured",status,cause,(unsigned long long)cpu,(unsigned long long)submit,(unsigned long long)present,(unsigned long long)budget,overBudget);
             vita::log(msg);
             vita::reportRenderStages(frames);
             vita::reportModels(frames);
