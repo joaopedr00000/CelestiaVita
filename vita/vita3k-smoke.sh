@@ -143,7 +143,9 @@ if [[ -n "${VITA_SHADER_COMPILER:-}" ]]; then
   test -s "$VITA_SHADER_COMPILER"
   mkdir -p "$vitafs/ur0/data"
   cp "$VITA_SHADER_COMPILER" "$vitafs/ur0/data/libshacccg.suprx"
-elif [[ -n "${VITA_SHADER_COMPILER_URL:-}" && -n "${VITA_SHADER_COMPILER_SHA256:-}" ]]; then
+elif [[ -n "${VITA_SHADER_COMPILER_URL:-}" || -n "${VITA_SHADER_COMPILER_SHA256:-}" ]]; then
+  : "${VITA_SHADER_COMPILER_URL:?Both authorized compiler secrets are required}"
+  : "${VITA_SHADER_COMPILER_SHA256:?Both authorized compiler secrets are required}"
   mkdir -p "$vitafs/ur0/data"
   module="$vitafs/ur0/data/libshacccg.suprx"
   [[ "$VITA_SHADER_COMPILER_SHA256" =~ ^[a-fA-F0-9]{64}$ ]]
@@ -151,8 +153,8 @@ elif [[ -n "${VITA_SHADER_COMPILER_URL:-}" && -n "${VITA_SHADER_COMPILER_SHA256:
   printf '%s  %s\n' "$VITA_SHADER_COMPILER_SHA256" "$module" | sha256sum -c -
 fi
 if [[ ! -s "$vitafs/ur0/data/libshacccg.suprx" && ! -s "$vitafs/ur0/data/external/libshacccg.suprx" ]]; then
-  echo 'BLOCKED: provide the shader compiler extracted from your own console; graphics smoke not run' | tee -a "$report/setup.log"
-  exit 1
+  echo 'BLOCKED: provide the shader compiler extracted from your own console; graphics smoke not run' | tee "$report/graphics-blocked.txt" | tee -a "$report/setup.log"
+  exit 78
 fi
 # The test-mode camera/script flow differs from normal startup. Exercise
 # the installed app with NO markers, before starting graphical regression.
