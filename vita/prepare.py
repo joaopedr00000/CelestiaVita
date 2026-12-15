@@ -1850,16 +1850,18 @@ if 'Vita GFX1 explicit base state' not in t:
     f.write_text(t)
 
 
-# GFX2: conservative planet geometry for physical VitaGL. Reuse the upstream
-# scalar position/UV generation, but submit packed client arrays and ordinary
-# triangles rather than interleaved arrays and legacy/degenerate strips.
+# PERF60: retain the GFX2 packed streams and explicit triangles, but generate
+# directly into fixed storage, parallelize large independent row ranges and
+# reuse immutable triangle topology instead of one submission per row.
 f=root/'src/celengine/lodspheremesh.cpp'
 t=f.read_text()
 if 'Vita GFX2 packed sphere' not in t:
-    t='#include <vector>\n#include <cstdio>\nnamespace vita { void bindModelBuffer(unsigned,unsigned); void log(const char*); }\n'+t
+    t='#include "sphere_packed.h"\n#include <cstdio>\nnamespace vita { void bindModelBuffer(unsigned,unsigned); void log(const char*); bool parallelStarJobs(void(*)(void*,unsigned),void*,unsigned,bool(*)(void*,unsigned)); }\n'+t
     anchor='    GLsizei stride = (GLsizei) (vertexSize * sizeof(float));'
     assert t.count(anchor)==1
-    t=t.replace(anchor,'''    // Vita GFX2 packed sphere: ensure client pointers cannot become buffer offsets.
+    t=t.replace(anchor,'''    // Vita GFX2 packed sphere / PERF60
+    const bool packed = !useVertexBuffers && nTexturesUsed<=1 &&
+                        (ri.attributes & Tangents)==0;
     if (!useVertexBuffers)
     {
         vita::bindModelBuffer(GL_ARRAY_BUFFER_ARB,0);
@@ -1867,6 +1869,70 @@ if 'Vita GFX2 packed sphere' not in t:
         glDisableClientState(GL_COLOR_ARRAY);
     }
 '''+anchor,1)
+    a='    glVertexPointer(3, GL_FLOAT, stride, vertexBase + 0);'
+    b='    // assert(ri.step >= minStep);'
+    i=t.index(a); j=t.index(b,i)
+    t=t[:i]+'    if (!packed) {\n'+t[i:j]+'    }\n\n'+t[j:]
+    a='    int vindex = 0;\n    for (int phi = phi0; phi <= phi1; phi += ri.step)'
+    assert t.count(a)==1
+    t=t.replace(a,'''    if (packed && ri.step>0 && phiExtent>=ri.step && thetaExtent>=ri.step &&
+        phiExtent%ri.step==0 && thetaExtent%ri.step==0)
+    {
+        const unsigned rings=phiExtent/ri.step,slices=thetaExtent/ri.step;
+        const unsigned count=(rings+1)*(slices+1);
+        if(rings<=vita::SphereMaxRings && slices<=vita::SphereMaxSlices &&
+           count<=(unsigned)maxVertices)
+        {
+            static float xyz[vita::SphereMaxVertices*3], uv[vita::SphereMaxVertices*2];
+            struct Topology { unsigned rings,slices,count; uint16_t idx[vita::SphereMaxIndices]; };
+            static Topology cache[4]={};
+            unsigned slot=(rings*31u+slices)%4u;
+            for(unsigned k=0;k<4;++k)
+                if(cache[k].rings==rings&&cache[k].slices==slices){slot=k;break;}
+            auto& topo=cache[slot];
+            if(topo.rings!=rings||topo.slices!=slices){
+                topo.count=vita::sphereTriangleIndices(rings,slices,topo.idx,vita::SphereMaxIndices);
+                topo.rings=rings;topo.slices=slices;
+            }
+            if(!topo.count)return;
+            vita::SphereRows p={cosPhi,sinPhi,cosTheta,sinTheta,xyz,nTexturesUsed?uv:nullptr,
+                phi0,theta0,ri.step,rings,slices,4,
+                nTexturesUsed?u0[0]:0.f,nTexturesUsed?v0[0]:0.f,
+                nTexturesUsed?du[0]:0.f,nTexturesUsed?dv[0]:0.f};
+            const unsigned jobs=(rings+4)/4;
+            const bool parallel=count>=2048 && jobs>=8 &&
+                vita::parallelStarJobs(vita::sphereRowsTask,&p,jobs,nullptr);
+            if(!parallel)for(unsigned k=0;k<jobs;++k)vita::sphereRowsTask(&p,k);
+            glVertexPointer(3,GL_FLOAT,0,xyz);
+            if(ri.attributes&Normals)glNormalPointer(GL_FLOAT,0,xyz);
+            if(nTexturesUsed)glTexCoordPointer(2,GL_FLOAT,0,uv);
+            // Bounded explicit triangle batches (no strips or degenerates).
+            unsigned draws=0;
+            for(unsigned k=0;k<topo.count;k+=12288){
+                const unsigned n=std::min(12288u,topo.count-k);
+                glDrawElements(GL_TRIANGLES,(GLsizei)n,GL_UNSIGNED_SHORT,topo.idx+k);
+                ++draws;
+            }
+            static unsigned patches=0,workers=0,drawCalls=0,oldRows=0;
+            ++patches;workers+=parallel;drawCalls+=draws;oldRows+=rings;
+            if(patches==1||patches%240==0){
+                char msg[192];
+                std::snprintf(msg,sizeof(msg),"GFX2_SPHERE packed=1 patches=%u vertices=%u rows=%u",patches,count,rings);
+                vita::log(msg);
+                std::snprintf(msg,sizeof(msg),"PERF60_SPHERE patches=%u parallel=%u draws=%u old_rows=%u",patches,workers,drawCalls,oldRows);
+                vita::log(msg);
+                workers=drawCalls=oldRows=0;
+            }
+            return;
+        }
+    }
+    if(packed) {
+        // Unusual upstream layout: restore original client pointers.
+        glVertexPointer(3,GL_FLOAT,stride,vertexBase);
+        if(ri.attributes&Normals)glNormalPointer(GL_FLOAT,stride,vertexBase);
+        if(nTexturesUsed)glTexCoordPointer(2,GL_FLOAT,stride,vertexBase+texCoordOffset);
+    }
+'''+a,1)
     a='''    for (int i = 0; i < nRings; i++)
     {
         glDrawElements(GL_QUAD_STRIP,
@@ -1875,51 +1941,5 @@ if 'Vita GFX2 packed sphere' not in t:
                        indexBase + (nSlices + 1) * 2 * i);
     }'''
     assert t.count(a)==1
-    t=t.replace(a,'''    if (!useVertexBuffers && nTexturesUsed <= 1 &&
-        (ri.attributes & Tangents) == 0 && nRings > 0 && nSlices > 0)
-    {
-        const unsigned count = (unsigned)(nRings+1)*(unsigned)(nSlices+1);
-        if (count > (unsigned)maxVertices || count > 65536u ||
-            (unsigned)vindex != count*(unsigned)vertexSize)
-            return;
-        // Separate position/normal and UV streams; no driver stride handling.
-        static std::vector<float> xyz, uv;
-        static std::vector<unsigned short> tri;
-        try {
-            xyz.resize(count*3u);
-            if (nTexturesUsed) uv.resize(count*2u);
-            tri.resize((unsigned)nSlices*6u);
-        } catch (const std::bad_alloc&) { return; }
-        for (unsigned j=0; j<count; ++j) {
-            const float* src=vertices+j*vertexSize;
-            xyz[j*3]=src[0]; xyz[j*3+1]=src[1]; xyz[j*3+2]=src[2];
-            if (nTexturesUsed) { uv[j*2]=src[3]; uv[j*2+1]=src[4]; }
-        }
-        glVertexPointer(3,GL_FLOAT,0,xyz.data());
-        if (ri.attributes & Normals) glNormalPointer(GL_FLOAT,0,xyz.data());
-        if (nTexturesUsed) glTexCoordPointer(2,GL_FLOAT,0,uv.data());
-        // Each row is independent; explicitly preserve original strip winding.
-        for (int i=0; i<nRings; ++i) {
-            const unsigned base=(unsigned)i*(unsigned)(nSlices+1);
-            for (int j=0; j<nSlices; ++j) {
-                const unsigned k=(unsigned)j*6u;
-                const unsigned x=base+(unsigned)j, y=x+(unsigned)(nSlices+1);
-                tri[k]=x; tri[k+1]=y; tri[k+2]=x+1;
-                tri[k+3]=x+1; tri[k+4]=y; tri[k+5]=y+1;
-            }
-            glDrawElements(GL_TRIANGLES,(GLsizei)tri.size(),GL_UNSIGNED_SHORT,tri.data());
-        }
-        static unsigned patches=0;
-        if (++patches==1 || patches%240==0) {
-            char msg[128];
-            std::snprintf(msg,sizeof(msg),"GFX2_SPHERE packed=1 patches=%u vertices=%u rows=%d",patches,count,nRings);
-            vita::log(msg);
-        }
-    }
-    else
-    {
-        for (int i=0; i<nRings; ++i)
-            glDrawElements(GL_TRIANGLE_STRIP,(nSlices+1)*2,GL_UNSIGNED_SHORT,
-                           indexBase+(nSlices+1)*2*i);
-    }''',1)
+    t=t.replace(a,a.replace('GL_QUAD_STRIP','GL_TRIANGLE_STRIP'),1)
     f.write_text(t)
