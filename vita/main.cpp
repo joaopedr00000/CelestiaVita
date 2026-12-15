@@ -49,6 +49,7 @@ static unsigned dsoSprites=0;
 void dsoLabRecord(unsigned n){dsoSprites+=n;}
 void reportRenderStages(unsigned frame);
 void reportModels(unsigned frame);
+void setPresentationVsync(bool enabled);
 }
 namespace {
 // The same engine and renderer are exercised by the internal test mode.
@@ -427,7 +428,7 @@ int main(){
     uint64_t benchPreviousFrame=0;
     std::vector<uint64_t> benchSamples;benchSamples.reserve(300);
     uint64_t benchCPU=0,benchDraw=0,benchSwap=0,benchSync=0;bool measureLog=false;
-    uint64_t previousFrame=0;std::vector<uint64_t> cadence;cadence.reserve(128);
+    uint64_t previousFrame=0;std::vector<uint64_t> cadence;cadence.reserve(512);
     if(bench){core->getSimulation()->setTime(2461385.675);core->getSimulation()->setTimeScale(0.0);char msg[160];std::snprintf(msg,sizeof(msg),"BENCH start resolution=960x544 mips=%d depth_merge=%d",int(vita::offlineMipsEnabled()),int(vita::depthMergeEnabled()));vita::log(msg);}
     const bool limitLab=markerExists("ux0:data/CelestiaVita/limit-lab.enable");
     if(hubbleBench){char msg[120];std::snprintf(msg,sizeof(msg),"HUBBLE_BENCH mode=%d target_distance_m=35 uncapped=%d",vita::hubbleModelMode(),int(limitLab));vita::log(msg);}
@@ -449,10 +450,15 @@ int main(){
     if(!vita::startStarWorkers(!cpu3Trial))vita::log("CPUPOOL unavailable; original serial path");
     const bool gpuSync=markerExists("ux0:data/CelestiaVita/gpu-sync.enable");
     vita::log(gpuSync?"DIAG GPU sync enabled (diagnostic only)":"DIAG GPU sync disabled");
-    // A fresh budget per frame prevents catch-up bursts after slow frames.
-    // Round upward: never intentionally schedule above 30 frames per second.
-    constexpr uint64_t frameBudgetUs=33334;
-    vita::log(limitLab?"PACER target_fps=unlimited mode=hardware_lab":"PACER target_fps=30 budget_us=33334 mode=sleep no_catchup=1");
+    // One presentation throttle only: default 60 FPS software pacing, or
+    // optional hardware VSync. Avoid sleeping after a blocking VBlank.
+    const bool lowPower=!limitLab&&markerExists("ux0:data/CelestiaVita/fps30.enable");
+    const bool useVsync=!limitLab&&!lowPower&&markerExists("ux0:data/CelestiaVita/vsync.enable");
+    const unsigned targetFps=lowPower?30u:60u;
+    const uint64_t frameBudgetUs=lowPower?33334u:16667u;
+    vita::setPresentationVsync(useVsync);
+    if(limitLab)vita::log("PACER target_fps=unlimited mode=hardware_lab");
+    else {char msg[128];std::snprintf(msg,sizeof(msg),"PACER target_fps=%u budget_us=%llu mode=%s no_catchup=1",targetFps,(unsigned long long)frameBudgetUs,useVsync?"vsync":"sleep");vita::log(msg);}
     uint64_t windowStart=sceKernelGetProcessTimeWide(),sumInput=0,sumTick=0,sumDraw=0,sumSwap=0,sumSync=0,sumCache=0,peak=0;
     uint64_t sumWork=0,sumWait=0,peakWork=0;
     unsigned overBudget=0;
@@ -465,6 +471,8 @@ int main(){
     unsigned deepIndex=0,deepStart=0,deepReady=0;
     bool deepDone=false,returning=false;
     DeepSkyObject* lastDrawDSO=nullptr;
+    const Star* lastFocusStar=nullptr;
+    bool focusInitialized=false;
     unsigned travelFrame=0,journeys=0,evicted=0;
     const bool cacheTrial=lab||markerExists("ux0:data/CelestiaVita/cache.enable");
     for(;;){
@@ -565,7 +573,8 @@ int main(){
         const bool dsoChanged=selectedDSO!=lastDrawDSO;
         if(dsoChanged&&selectedDSO)vita::log("DSO_FRAME first draw begin");
         vita::dsoSprites=0;
-        archive->vitaArchiveFocus(core->getSimulation()->getSelection().star());
+        const Star* focusStar=core->getSimulation()->getSelection().star();
+        if(!focusInitialized||focusStar!=lastFocusStar){archive->vitaArchiveFocus(focusStar);lastFocusStar=focusStar;focusInitialized=true;}
         core->draw();
         if(dsoChanged&&selectedDSO)vita::log("DSO_FRAME first draw OK");
         lastDrawDSO=selectedDSO;
@@ -623,7 +632,7 @@ int main(){
         // No busy wait; return the remaining CPU budget to the scheduler.
         // Recheck the clock in case a delay returns early.
         uint64_t nowUs=workEnd;
-        while(!limitLab&&nowUs-frameStart<frameBudgetUs){
+        while(!limitLab&&!useVsync&&nowUs-frameStart<frameBudgetUs){
             const uint64_t remaining=frameBudgetUs-(nowUs-frameStart);
             if(sceKernelDelayThread(static_cast<SceUInt>(remaining))<0)break;
             nowUs=sceKernelGetProcessTimeWide();
@@ -647,7 +656,7 @@ int main(){
                 vita::setLogMeasurement(false);measureLog=false;benchActive=false;++benchIndex;
             }
         }
-        if(previousFrame)cadence.push_back(frameStart-previousFrame);
+        if(previousFrame){const uint64_t delta=frameStart-previousFrame;if(cadence.size()<512)cadence.push_back(delta);else cadence[sampled%512]=delta;}
         previousFrame=frameStart;
         ++sampled;
         sumInput+=tickStart-frameStart;sumTick+=drawStart-tickStart;sumDraw+=syncStart-drawStart;
@@ -664,7 +673,7 @@ int main(){
                 std::snprintf(msg,sizeof(msg),"PERF_TAIL frames=%u samples=%u p95_ms=%.3f p99_ms=%.3f peak_ms=%.3f cpu_submit_ms=%.3f swap_ms=%.3f",frames,(unsigned)n,p95,p99,cadence.back()/1000.0,(sumInput+sumTick+sumDraw)/div,sumSwap/div);vita::log(msg);
                 cadence.clear();
             }
-            std::snprintf(msg,sizeof(msg),"PACER frames=%u count=%u target=%u work_ms=%.3f sleep_ms=%.3f peak_work_ms=%.3f over_budget=%u",frames,sampled,limitLab?0u:30u,sumWork/div,sumWait/div,peakWork/1000.0,overBudget);
+            std::snprintf(msg,sizeof(msg),"PACER frames=%u count=%u target=%u work_ms=%.3f sleep_ms=%.3f peak_work_ms=%.3f over_budget=%u",frames,sampled,limitLab?0u:targetFps,sumWork/div,sumWait/div,peakWork/1000.0,overBudget);
             vita::log(msg);
             vita::reportRenderStages(frames);
             vita::reportModels(frames);
