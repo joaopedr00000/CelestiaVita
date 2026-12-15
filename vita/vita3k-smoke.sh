@@ -137,21 +137,22 @@ if [[ "$(basename "$vpk")" == *0.3-test* || "$(basename "$vpk")" == *0.[456789]-
   rm -f "$native_dir/lab.cpu" "$native_dir/port.log"
   echo 'PASS: native ARM simulation without graphics' | tee "$report/cpu-result.txt"
 fi
-# Prefer an operator-provided PSM module. In hosted CI use the publicly
-# documented extracted PSM compiler, verified against its published digest.
-# Never publish the module or include it in VPKs or diagnostic artifacts.
+# Use only a shader compiler obtained by the operator from their own console.
+# Never include it in a VPK or diagnostic artifact.
 if [[ -n "${VITA_SHADER_COMPILER:-}" ]]; then
   test -s "$VITA_SHADER_COMPILER"
   mkdir -p "$vitafs/ur0/data"
   cp "$VITA_SHADER_COMPILER" "$vitafs/ur0/data/libshacccg.suprx"
-fi
-if [[ ! -s "$vitafs/ur0/data/libshacccg.suprx" && ! -s "$vitafs/ur0/data/external/libshacccg.suprx" ]]; then
+elif [[ -n "${VITA_SHADER_COMPILER_URL:-}" && -n "${VITA_SHADER_COMPILER_SHA256:-}" ]]; then
   mkdir -p "$vitafs/ur0/data"
   module="$vitafs/ur0/data/libshacccg.suprx"
-  curl -fsSL --retry 2 --max-time 90 'https://raw.githubusercontent.com/AnimMouse/SceShaccCg/main/libshacccg.suprx' -o "$module"
-  echo "188adb8c34c3983d63244c32d981fd7b518a8dcfd200f5886233fface6b5fa40  $module" | sha256sum -c -
-  test "$(stat -c %s "$module")" -eq 3407920
-  echo 'Verified PSM runtime compiler for disposable emulator only' | tee -a "$report/setup.log"
+  [[ "$VITA_SHADER_COMPILER_SHA256" =~ ^[a-fA-F0-9]{64}$ ]]
+  curl -fsSL --proto '=https' --retry 2 --max-time 90 "$VITA_SHADER_COMPILER_URL" -o "$module"
+  printf '%s  %s\n' "$VITA_SHADER_COMPILER_SHA256" "$module" | sha256sum -c -
+fi
+if [[ ! -s "$vitafs/ur0/data/libshacccg.suprx" && ! -s "$vitafs/ur0/data/external/libshacccg.suprx" ]]; then
+  echo 'BLOCKED: provide the shader compiler extracted from your own console; graphics smoke not run' | tee -a "$report/setup.log"
+  exit 1
 fi
 # The test-mode camera/script flow differs from normal startup. Exercise
 # the installed app with NO markers, before starting graphical regression.
@@ -199,6 +200,11 @@ if [[ "$lab" == 1 ]]; then
       if [[ "$(basename "$vpk")" == *0.[789]-test* || "$(basename "$vpk")" == *0.[12][0-9]-test* ]]; then
         if [[ "$(basename "$vpk")" == *PERF60* ]]; then
           grep -q '^PACER target_fps=60 budget_us=16667' "$native_dir/port.log"
+          if [[ "$(basename "$vpk")" == *PERF60-HW* ]]; then
+            grep -q '^HW_BUDGET ' "$native_dir/port.log"
+            grep -q '^CLOCK_TARGET ' "$native_dir/port.log"
+            grep -q '^BOTTLENECK ' "$native_dir/port.log"
+          fi
           fps_ceiling=60.05
         else
         grep -q '^PACER target_fps=30 budget_us=33334' "$native_dir/port.log"
