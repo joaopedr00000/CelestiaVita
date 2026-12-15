@@ -203,6 +203,9 @@ bool parallelStarJobs(Task task,void* context,unsigned jobs,Bounded bounded){
         std::snprintf(msg,sizeof(msg),"CPUPOOL_WAKE batches=%u peak_us=%llu,%llu,%llu,%llu",pool.batches,(unsigned long long)pool.wakePeak[0],(unsigned long long)pool.wakePeak[1],(unsigned long long)pool.wakePeak[2],(unsigned long long)pool.wakePeak[3]);log(msg);
         std::snprintf(msg,sizeof(msg),"CPUPOOL_ADAPT batches=%u offers=%u,%u,%u cancelled=%u,%u,%u cooldown_skips=%u,%u,%u serial_small=%u chunk=%u grain=%u cpu3_bounded=1",pool.batches,pool.offers[0],pool.offers[1],pool.offers[2],pool.misses[0],pool.misses[1],pool.misses[2],pool.skips[0],pool.skips[1],pool.skips[2],pool.serialSmall,pool.chunk,pool.granularity);log(msg);
         for(unsigned i=0;i<3;++i){pool.offers[i]=pool.misses[i]=pool.skips[i]=0;}
+        const uint64_t active=pool.sums[0]+pool.sums[1]+pool.sums[2]+pool.sums[3];
+        const unsigned mainShare=active?unsigned(pool.sums[0]*100u/active):0;
+        std::snprintf(msg,sizeof(msg),"CPUPOOL_LOAD [CPU-bound] status=%s cause=%s main_job_wall_share_pct=%u worker_wall_us=%llu,%llu,%llu,%llu utilization=unmeasured false_sharing=unmeasured",mainShare>70?"suspected":"not_established",mainShare>70?"main_lane_dominates_job_wall_time":"job_wall_distribution",mainShare,(unsigned long long)pool.sums[0],(unsigned long long)pool.sums[1],(unsigned long long)pool.sums[2],(unsigned long long)pool.sums[3]);log(msg);
         pool.serialSmall=0;
         for(unsigned i=0;i<4;++i)pool.wakePeak[i]=0;
         if(pool.meshBatches){
