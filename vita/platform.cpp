@@ -189,6 +189,9 @@ std::vector<std::string> diagnosticLogRows(){
 }
 void diagnosticFrame(unsigned frame){
     diagFrame=frame;
+    // Normal logs still flush on messages and urgent errors. Avoid taking the
+    // logging lock every frame solely to check the periodic disk deadline.
+    if(frame%8!=0)return;
     LogGuard guard;
     if(!deferMeasurementFlush&&pendingSize&&sceKernelGetProcessTimeWide()-lastFlush>=1000000u)flushLocked();
 }
@@ -612,6 +615,7 @@ void menuDraw(const std::string& title,const std::vector<std::string>& rows,unsi
     glCheckpoint("pause_menu");
 }
 
+void setPresentationVsync(bool enabled){vglWaitVblankStart(enabled?GL_TRUE:GL_FALSE);}
 void swap(){ vglSwapBuffers(GL_FALSE); }
 void swapDialog(){ vglSwapBuffers(GL_TRUE); }
 void finish(){ flushLog(); sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT,SCE_TOUCH_SAMPLING_STATE_STOP); sceKernelExitProcess(0); }
