@@ -2,6 +2,12 @@
 #include <memory>
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "platform.h"
+#include "hardware_budget.h"
+#include <psp2/appmgr.h>
+#include <psp2/kernel/sysmem.h>
+#include <psp2/power.h>
+// Export documented by DMR and the VitaSDK SceAppMgr NID database.
+extern "C" int sceAppMgrGrowMemory(SceSize size,int killMiniApps);
 #include <vitaGL.h>
 #include <psp2/apputil.h>
 #include <psp2/system_param.h>
@@ -23,6 +29,12 @@
 namespace vita {
 namespace {
 unsigned diagFrame=0;
+uint32_t peakMain=0,peakCdram=0,peakPoolRam=0,peakPoolVram=0;
+bool graphicsReady=false;
+bool readBudget(SceAppMgrBudgetInfo& b){
+    b={};b.size=sizeof(b);
+    return sceAppMgrGetBudgetInfo(&b)>=0 && b.total_user_rw_mem && b.free_user_rw<=b.total_user_rw_mem;
+}
 bool fullTrace=false;
 struct ErrorSlot { unsigned hash=0,code=0,count=0; };
 ErrorSlot errorSlots[64];
@@ -260,12 +272,57 @@ void glCheckpoint(const char* phase){
         }
     }
 }
-bool preloadBudgetAvailable(){return vglMemFree(VGL_MEM_VRAM)>40u*1024u*1024u&&vglMemFree(VGL_MEM_RAM)>32u*1024u*1024u;}
-void logMemory(){
-    char msg[256];
-    std::snprintf(msg,sizeof(msg),"MEMORY frame=%u vitaGL_RAM_free=%u vitaGL_VRAM_free=%u",diagFrame,(unsigned)vglMemFree(VGL_MEM_RAM),(unsigned)vglMemFree(VGL_MEM_VRAM));
+void initHardwareBudget(){
+    SceAppMgrBudgetInfo before{},after{};
+    char msg[320];
+    if(!readBudget(before)){
+        log("HW_BUDGET [RAM-bound] status=unknown cause=appmgr_budget_query_unavailable DMR=skipped fallback=original_budget");
+        return;
+    }
+    const unsigned request=growRequest(before.total_user_rw_mem);
+    int rc=0;
+    // Do not kill other applications, install kernel plugins or change tai config.
+    if(request)rc=sceAppMgrGrowMemory(request,0);
+    const bool valid=readBudget(after);
+    const unsigned total=valid?after.total_user_rw_mem:before.total_user_rw_mem;
+    const bool reached=valid&&total>=MainTarget;
+    std::snprintf(msg,sizeof(msg),"HW_BUDGET [RAM-bound] status=%s cause=%s request_bytes=%u result=0x%08x verified=%u main_before=%u main_after=%u target=%u kill_miniapps=0",
+        reached?"target_met":"target_not_verified",reached?"budget_confirmed":(rc<0?"grow_denied":"growth_not_confirmed"),request,(unsigned)rc,unsigned(valid),before.total_user_rw_mem,total,MainTarget);
     log(msg);
 }
+bool preloadBudgetAvailable(){
+    const uint64_t ram=vglMemFree(VGL_MEM_RAM),vram=vglMemFree(VGL_MEM_VRAM);
+    return vram>40u*MiB&&ram>32u*MiB;
+}
+bool allowTextureUpload(unsigned w,unsigned h,unsigned levels){
+    if(!graphicsReady)return true;
+    const uint64_t vram=vglMemFree(VGL_MEM_VRAM),ram=vglMemFree(VGL_MEM_RAM);
+    const uint64_t availV=vram>VmemReserve?vram-VmemReserve:0;
+    const uint64_t availR=ram>4u*MiB?ram-4u*MiB:0;
+    // An allocation must fit a single pool, not the sum of unrelated pools.
+    if(textureFits(w,h,levels,std::max(availV,availR)))return true;
+    char msg[240];
+    std::snprintf(msg,sizeof(msg),"TEXTURE_BUDGET [VMEM-bound] status=guard_rejected cause=conservative_rgba8_bound width=%u height=%u levels=%u vmem_free=%u ram_free=%u actual_allocator_limit=unmeasured",w,h,levels,(unsigned)vram,(unsigned)ram);
+    log(msg);return false;
+}
+void logMemory(){
+    char msg[512];
+    const unsigned ram=(unsigned)vglMemFree(VGL_MEM_RAM),vram=(unsigned)vglMemFree(VGL_MEM_VRAM);
+    const unsigned ramTotal=(unsigned)vglMemTotal(VGL_MEM_RAM),vramTotal=(unsigned)vglMemTotal(VGL_MEM_VRAM);
+    peakPoolRam=std::max(peakPoolRam,usedBytes(ramTotal,ram));
+    peakPoolVram=std::max(peakPoolVram,usedBytes(vramTotal,vram));
+    std::snprintf(msg,sizeof(msg),"MEMORY frame=%u vitaGL_RAM_free=%u vitaGL_VRAM_free=%u pool_ram_total=%u pool_vram_total=%u pool_ram_peak_sampled=%u pool_vram_peak_sampled=%u [VMEM-bound] status=%s cause=%s gpu_throughput=unmeasured",diagFrame,ram,vram,ramTotal,vramTotal,peakPoolRam,peakPoolVram,vram<VmemReserve?"pressure":"not_established",vram<VmemReserve?"low_graphics_pool_headroom":"pool_headroom_available");
+    log(msg);
+    SceAppMgrBudgetInfo b{};
+    if(readBudget(b)){
+        const unsigned used=usedBytes(b.total_user_rw_mem,b.free_user_rw);
+        const unsigned cd=usedBytes(b.total_cdram_mem,b.free_cdram_mem);
+        peakMain=std::max(peakMain,used);peakCdram=std::max(peakCdram,cd);
+        std::snprintf(msg,sizeof(msg),"APP_MEMORY [RAM-bound] status=%s cause=%s main_total=%u main_free=%u main_peak_sampled=%u cdram_total=%u cdram_free=%u cdram_peak_sampled=%u extra_total=%u extra_free=%u main_target=%u cdram_target=%u target_exceeded=%u",b.free_user_rw<MainReserve?"pressure":"not_established",b.free_user_rw<MainReserve?"low_app_budget_headroom":"app_budget_headroom_available",b.total_user_rw_mem,b.free_user_rw,peakMain,b.total_cdram_mem,b.free_cdram_mem,peakCdram,b.total_extra_mem,b.free_extra_mem,MainTarget,VmemTarget,unsigned(used>MainTarget||cd>VmemTarget));
+        log(msg);
+    }
+}
+
 
 namespace {
 GLuint loadingBackground=0, loadingText=0;
@@ -386,11 +443,17 @@ bool start(){
     sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG_WIDE);
     sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT,SCE_TOUCH_SAMPLING_STATE_START);
     log("B29: entering vitaGL init (8 MiB legacy pool)");
-    vglInitExtended(8*1024*1024,960,544,32*1024*1024,SCE_GXM_MULTISAMPLE_NONE);
+    SceKernelFreeMemorySizeInfo freeMem{};freeMem.size=sizeof(freeMem);
+    if(sceKernelGetFreeMemorySize(&freeMem)>=0){
+        const unsigned ramThreshold=poolThreshold(freeMem.size_user,MainTarget,MainReserve);
+        const unsigned vramThreshold=poolThreshold(freeMem.size_cdram,VmemTarget,VmemReserve);
+        vglInitWithCustomThreshold(8*1024*1024,960,544,ramThreshold,vramThreshold,0,9*MiB,SCE_GXM_MULTISAMPLE_NONE);
+    }else vglInitExtended(8*1024*1024,960,544,32*1024*1024,SCE_GXM_MULTISAMPLE_NONE);
     log("B29: vitaGL init returned");
     const bool ok=glGetString(GL_VERSION)!=nullptr;
     log(ok?"vitaGL context ready":"vitaGL context unavailable");
     if (!ok) return false;
+    graphicsReady=true;logMemory();
     char buf[160];
     snprintf(buf,sizeof(buf),"B29: vitaGL free RAM=%u VRAM=%u",
              (unsigned)vglMemFree(VGL_MEM_RAM),(unsigned)vglMemFree(VGL_MEM_VRAM));
