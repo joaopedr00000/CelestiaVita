@@ -132,6 +132,8 @@ jobs:
       - name: Execute exact VPK in Vita3K (CPU, normal boot, planet and deep sky regression)
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          VITA_SHADER_COMPILER_URL: ${{ secrets.VITA_SHADER_COMPILER_URL }}
+          VITA_SHADER_COMPILER_SHA256: ${{ secrets.VITA_SHADER_COMPILER_SHA256 }}
         run: xvfb-run -a -s "-screen 0 1280x800x24 +extension GLX" bash vita/vita3k-smoke.sh work/dist/CelestiaVita-0.29-test-GFX2-PERF60-HW.vpk work/build-report
       - name: Archive VPK only after Vita3K regression passes
         if: success()
