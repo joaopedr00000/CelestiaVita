@@ -1900,9 +1900,11 @@ if 'Vita GFX2 packed sphere' not in t:
             static float xyz[vita::SphereMaxVertices*3], uv[vita::SphereMaxVertices*2];
             struct Topology { unsigned rings,slices,count; uint16_t idx[vita::SphereMaxIndices]; };
             static Topology cache[4]={};
-            unsigned slot=(rings*31u+slices)%4u;
+            static unsigned nextSlot=0;
+            unsigned slot=4;
             for(unsigned k=0;k<4;++k)
                 if(cache[k].rings==rings&&cache[k].slices==slices){slot=k;break;}
+            if(slot==4)slot=nextSlot++%4u;
             auto& topo=cache[slot];
             if(topo.rings!=rings||topo.slices!=slices){
                 topo.count=vita::sphereTriangleIndices(rings,slices,topo.idx,vita::SphereMaxIndices);
