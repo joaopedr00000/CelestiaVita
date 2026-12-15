@@ -197,9 +197,15 @@ if [[ "$lab" == 1 ]]; then
       grep -q '^PERF frames=' "$native_dir/port.log"
       grep -q '^MEMORY frame=' "$native_dir/port.log"
       if [[ "$(basename "$vpk")" == *0.[789]-test* || "$(basename "$vpk")" == *0.[12][0-9]-test* ]]; then
+        if [[ "$(basename "$vpk")" == *PERF60* ]]; then
+          grep -q '^PACER target_fps=60 budget_us=16667' "$native_dir/port.log"
+          fps_ceiling=60.05
+        else
         grep -q '^PACER target_fps=30 budget_us=33334' "$native_dir/port.log"
+          fps_ceiling=30.05
+        fi
         grep -q '^PACER frames=' "$native_dir/port.log"
-        awk '/^PERF frames=/ {for(i=1;i<=NF;i++) if($i ~ /^fps=/){split($i,a,"="); if(a[2]+0>30.05)bad=1; n++}} END{exit (bad || !n)}' "$native_dir/port.log"
+        awk -v ceiling="$fps_ceiling" '/^PERF frames=/ {for(i=1;i<=NF;i++) if($i ~ /^fps=/){split($i,a,"="); if(a[2]+0>ceiling)bad=1; n++}} END{exit (bad || !n)}' "$native_dir/port.log"
       fi
       grep -q '^CPUPOOL batches=' "$native_dir/port.log"
       ! grep -q 'CPUPOOL serial comparison FAIL' "$native_dir/port.log"
@@ -373,6 +379,10 @@ if [[ "$lab" == 1 ]]; then
     if [[ "$(basename "$vpk")" == *0.[12][0-9]-test* ]]; then
       if [[ "$(basename "$vpk")" == *GFX2* ]]; then
         grep -Eq '^GFX2_SPHERE packed=1 patches=[1-9][0-9]* vertices=[1-9][0-9]* rows=[1-9][0-9]*' "$log"
+        if [[ "$(basename "$vpk")" == *PERF60* ]]; then
+          grep -q '^PERF60_SPHERE ' "$log"
+          awk '/^PERF60_SPHERE / {for(i=1;i<=NF;i++){split($i,a,"=");if(a[1]=="draws")draws+=a[2];if(a[1]=="old_rows")rows+=a[2]}} END{exit !(draws>0 && draws<rows)}' "$log"
+        fi
       else
         awk '/^SPHERE_BATCH / {for(i=1;i<=NF;i++){split($i,a,"=");if(a[1]=="old_draws")old+=a[2];if(a[1]=="actual_draws")actual+=a[2]}} END{exit !(actual>0 && actual<old)}' "$log"
       fi
